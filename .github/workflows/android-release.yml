@@ -98,6 +98,29 @@ jobs:
           echo "release_name=$RELEASE_NAME" >> "$GITHUB_OUTPUT"
           echo "release_tag=$TAG (versionName=$VERSION_NAME, versionCode=$VERSION_CODE)"
 
+      - name: Check signing secret names
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          secrets = json.loads(os.environ.get("SECRETS_JSON", "{}") or "{}")
+          expected = [
+              "ANDROID_KEYSTORE_BASE64",
+              "ANDROID_KEYSTORE_PASSWORD",
+              "ANDROID_KEY_ALIAS",
+              "ANDROID_KEY_PASSWORD",
+              "KEYSTORE_PASSWORD",
+              "KEY_ALIAS",
+              "KEY_PASSWORD",
+          ]
+          status = ", ".join(f"{name}={'present' if secrets.get(name) else 'missing'}" for name in expected)
+          message = f"Signing secret check: {status}"
+          print(message)
+          print(f"::notice::{message}")
+          PY
+
       - name: Prepare signing keystore
         id: signing
         env:
