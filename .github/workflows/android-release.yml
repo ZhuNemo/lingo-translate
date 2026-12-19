@@ -102,11 +102,19 @@ jobs:
         id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          echo "--- signing secret availability (values never printed) ---"
+          for name in ANDROID_KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -n "${!name:-}" ]; then
+              echo "$name: present"
+            else
+              echo "$name: MISSING"
+            fi
+          done
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
             if [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
               echo "::error::ANDROID_KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD is missing."
@@ -139,6 +147,22 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew lintDebug testDebugUnitTest assembleRelease --stacktrace --no-daemon
+
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          BT="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | grep -E '^Verified using v2|Signer #1 certificate DN' || true
+          if [ "${{ steps.signing.outputs.has_secrets }}" = "true" ]; then
+            if "$BT/apksigner" verify --print-certs "$APK" | grep -q 'CN=Android Debug'; then
+              echo "::error::Secrets were provided but the release APK is still debug-signed. Check ANDROID_KEYSTORE_BASE64 / passwords / alias."
+              exit 1
+            fi
+            echo "Release APK is signed with the configured release keystore."
+          else
+            echo "::warning::Release APK is debug-signed (non-production) because signing Secrets were missing in this run."
+          fi
 
       - name: Collect APK
         run: |
