@@ -231,6 +231,7 @@
     <string name="settings_seed_rose">玫瑰</string>
     <string name="settings_amoled">纯黑背景</string>
     <string name="settings_amoled_desc">深色模式下使用 AMOLED 纯黑背景</string>
+    <string name="settings_amoled_desc_light">浅色模式下不可用，开启后将自动切换为深色</string>
     <string name="settings_classroom">课堂大字模式</string>
     <string name="settings_classroom_desc">放大译文与界面文字，适合投屏和课堂展示</string>
     <string name="settings_group_translate">翻译与语言</string>

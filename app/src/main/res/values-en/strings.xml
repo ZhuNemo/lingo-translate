@@ -231,6 +231,7 @@
     <string name="settings_seed_rose">Rose</string>
     <string name="settings_amoled">Pure black background</string>
     <string name="settings_amoled_desc">Use a true black background in dark mode</string>
+    <string name="settings_amoled_desc_light">Unavailable in light mode; enabling switches to dark</string>
     <string name="settings_classroom">Classroom large text</string>
     <string name="settings_classroom_desc">Enlarges translations and UI text for projection and classroom demos</string>
     <string name="settings_group_translate">Translation &amp; language</string>

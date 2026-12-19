@@ -106,7 +106,6 @@ import app.lingotranslate.core.model.ThemeMode
 import app.lingotranslate.dev.BuildConfig
 import app.lingotranslate.dev.R
 import app.lingotranslate.dev.ui.components.ConfirmDialog
-import app.lingotranslate.dev.ui.components.IconBadge
 import app.lingotranslate.dev.ui.components.LingoBottomSheet
 import app.lingotranslate.dev.ui.components.LingoIconButton
 import app.lingotranslate.dev.ui.components.PillTag
@@ -522,7 +521,13 @@ private fun ThemeSettingsPage(
         SettingDivider()
         SettingSwitchRow(
             title = stringResource(R.string.settings_amoled),
-            subtitle = stringResource(R.string.settings_amoled_desc),
+            subtitle = stringResource(
+                if (settings.themeMode == ThemeMode.LIGHT) {
+                    R.string.settings_amoled_desc_light
+                } else {
+                    R.string.settings_amoled_desc
+                }
+            ),
             checked = settings.amoledBlack,
             onCheckedChange = onAmoled,
             leadingIcon = Icons.Filled.BrightnessAuto
@@ -827,8 +832,7 @@ private fun DataSettingsPage(
             title = stringResource(R.string.settings_row_clear_history),
             subtitle = stringResource(R.string.settings_row_clear_history_desc),
             leadingIcon = Icons.Filled.History,
-            leadingContainerColor = MaterialTheme.colorScheme.errorContainer,
-            leadingContentColor = MaterialTheme.colorScheme.onErrorContainer,
+            leadingContentColor = MaterialTheme.colorScheme.error,
             titleColor = MaterialTheme.colorScheme.error,
             trailingContent = { Chevron() },
             onClick = onClearHistory
@@ -838,8 +842,7 @@ private fun DataSettingsPage(
             title = stringResource(R.string.settings_row_clear_vocab),
             subtitle = stringResource(R.string.settings_row_clear_vocab_desc),
             leadingIcon = Icons.Filled.DeleteOutline,
-            leadingContainerColor = MaterialTheme.colorScheme.errorContainer,
-            leadingContentColor = MaterialTheme.colorScheme.onErrorContainer,
+            leadingContentColor = MaterialTheme.colorScheme.error,
             titleColor = MaterialTheme.colorScheme.error,
             trailingContent = { Chevron() },
             onClick = onClearVocabulary
@@ -950,11 +953,13 @@ private fun InfoPage(page: SettingsPage) {
         ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(
-                        icon = Icons.Filled.Info,
-                        size = 44.dp,
-                        iconSize = 22.dp,
-                        shape = ExpressiveShapes.byHash(titleRes)
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier
+                            .padding(start = 6.dp, end = 4.dp)
+                            .size(28.dp)
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
@@ -976,7 +981,14 @@ private fun InfoPage(page: SettingsPage) {
 @Composable
 private fun PageHeader(icon: ImageVector, title: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconBadge(icon = icon, size = 38.dp, iconSize = 19.dp, shape = ExpressiveShapes.byHash(title.hashCode()))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier
+                .padding(start = 6.dp, end = 4.dp)
+                .size(24.dp)
+        )
         Spacer(Modifier.width(10.dp))
         Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }

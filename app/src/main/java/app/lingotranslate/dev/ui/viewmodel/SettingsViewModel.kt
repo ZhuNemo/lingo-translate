@@ -64,14 +64,29 @@ class SettingsViewModel(
         cacheSize.value = translationRepository.cacheSize()
     }
 
-    fun setThemeMode(mode: ThemeMode) = update { it.copy(themeMode = mode) }
+    /**
+     * Pure black is a dark-mode-only feature. Selecting the light theme clears it so the two
+     * settings can never contradict each other.
+     */
+    fun setThemeMode(mode: ThemeMode) = update { settings ->
+        settings.copy(
+            themeMode = mode,
+            amoledBlack = if (mode == ThemeMode.LIGHT) false else settings.amoledBlack
+        )
+    }
 
     fun setDynamicColor(enabled: Boolean) = update { it.copy(dynamicColor = enabled) }
 
     /** Choosing a seed palette disables dynamic color so the selection is visible immediately. */
     fun setSeedColor(argb: Long) = update { it.copy(seedColorArgb = argb, dynamicColor = false) }
 
-    fun setAmoled(enabled: Boolean) = update { it.copy(amoledBlack = enabled) }
+    /** Enabling pure black forces dark mode; disabling it keeps the current dark/system choice. */
+    fun setAmoled(enabled: Boolean) = update { settings ->
+        settings.copy(
+            amoledBlack = enabled,
+            themeMode = if (enabled) ThemeMode.DARK else settings.themeMode
+        )
+    }
 
     fun setClassroom(enabled: Boolean) = update { it.copy(classroomMode = enabled) }
 

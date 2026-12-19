@@ -3,6 +3,7 @@ package app.lingotranslate.dev.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import app.lingotranslate.core.model.AppSettings
 import app.lingotranslate.core.model.ThemeMode
+import app.lingotranslate.dev.R
 
 val LocalClassroomMode = staticCompositionLocalOf { false }
 
@@ -178,11 +180,14 @@ private fun ColorScheme.withAmoled(enabled: Boolean, dark: Boolean): ColorScheme
         background = Color.Black,
         surface = Color.Black,
         surfaceContainerLowest = Color.Black,
-        surfaceContainerLow = Color(0xFF0B0B0B),
-        surfaceContainer = Color(0xFF121212),
-        surfaceContainerHigh = Color(0xFF1A1A1A),
-        surfaceContainerHighest = Color(0xFF242424),
-        surfaceDim = Color.Black
+        surfaceContainerLow = Color(0xFF050505),
+        surfaceContainer = Color(0xFF0A0A0A),
+        surfaceContainerHigh = Color(0xFF101010),
+        surfaceContainerHighest = Color(0xFF161616),
+        surfaceDim = Color.Black,
+        surfaceBright = Color(0xFF1C1C1C),
+        // Keep a hairline separation between cards without lifting the background off pure black.
+        outlineVariant = Color(0xFF2A2A2A)
     )
 }
 
@@ -239,6 +244,13 @@ fun LingoTheme(settings: AppSettings, content: @Composable () -> Unit) {
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
+        }
+        // Compose paints the real surface, but the Activity window behind it (visible during
+        // overscroll/transitions) must also be pure black in AMOLED mode.
+        if (dark && settings.amoledBlack) {
+            window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.BLACK))
+        } else {
+            window.setBackgroundDrawableResource(R.color.window_background)
         }
     }
 

@@ -344,8 +344,7 @@ fun SettingRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     leadingIcon: ImageVector? = null,
-    leadingContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    leadingContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    leadingContentColor: Color = MaterialTheme.colorScheme.secondary,
     trailingContent: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
@@ -358,12 +357,14 @@ fun SettingRow(
         modifier = modifier.padding(horizontal = 4.dp).then(clickableModifier),
         leadingContent = if (leadingIcon != null) {
             {
-                IconBadge(
-                    icon = leadingIcon,
-                    size = 38.dp,
-                    iconSize = 20.dp,
-                    containerColor = leadingContainerColor.copy(alpha = if (enabled) 1f else 0.5f),
-                    contentColor = leadingContentColor.copy(alpha = if (enabled) 1f else 0.5f)
+                // Flat, secondary-tinted icons (no shaped badge) keep dense settings pages calm.
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (enabled) leadingContentColor else leadingContentColor.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                        .size(24.dp)
                 )
             }
         } else null,

@@ -4,12 +4,21 @@
 
 - 应用名：**LingoTranslate**（中文显示“灵译”）
 - 包名 / namespace：`app.lingotranslate.dev`
-- 当前版本：**1.2.1**（versionCode 5）；最低 Android 8.0（API 26），targetSdk / compileSdk 35
+- 当前版本：**1.2.2**（versionCode 6）；最低 Android 8.0（API 26），targetSdk / compileSdk 35
 - 开源协议：**MIT**（见 [LICENSE](LICENSE)）；参考项目归属见 [NOTICE.md](NOTICE.md)
 - 技术选型决策：[docs/adr/0001-tech-stack.md](docs/adr/0001-tech-stack.md)
 - MD3 Expressive 设计说明：[docs/design/m3-expressive.md](docs/design/m3-expressive.md)
 
 > 本项目参考了开源项目 June（GPL-3.0）的 Material 3 设计语言、设置页信息架构与工程分层；**未复制任何源码或资源**，全部界面和业务代码均为独立实现，并以 MIT 发布。
+
+---
+
+## v1.2.2 更新摘要（F-Droid 投稿前修复）
+
+1. **WebDAV 根目录写入 404 修复**：坚果云等服务的 `/dav/` 是虚拟根目录，直接在根下 PUT 文件会返回 404。填写 WebDAV 根地址时，现在自动在根下创建 `LingoTranslate/` 子目录，GET/PUT 统一写入 `<根>/LingoTranslate/lingo-vocabulary.json`；填写具体目录或 `.json` 文件地址的行为保持不变。
+2. **纯黑模式修正**：启用 AMOLED 纯黑时强制深色主题，并将 Activity 窗口背景同步为纯黑（此前 overscroll / 转场仍露出 `#131313`）；选择浅色主题会自动关闭纯黑，二者不再互斥冲突。纯黑下卡片用极近黑分层，避免背景偏离纯黑。
+3. **设置页图标收敛**：三级页面的小图标改为 June 风格的扁平单色图标（secondary 着色、无 MD3 形状徽章），危险操作仍以 error 色区分。
+4. **可复现构建**：Gradle Archive 任务关闭时间戳、固定文件顺序，便于 F-Droid 比对 APK。
 
 ---
 
@@ -114,7 +123,7 @@ core/src/main/java/app/lingotranslate/core/
   repository/        TranslationRepository、LearningRepository、SettingsRepository、WebDavSyncRepository
   local/             LingoDatabase（v2：vocabulary.updatedAt + sync_tombstones + MIGRATION_1_2）
   dictionary/SeedData.kt、util/LanguageDetector.kt、CsvExporter.kt、di/CoreModule.kt
-core/src/test/...    9 个测试类 / 61 个用例
+core/src/test/...    9 个测试类 / 62 个用例
 docs/adr、docs/design、docs/screenshots
 .github/workflows/android-release.yml
 ```
@@ -150,7 +159,7 @@ sdk.dir=D\:\\AndroidSDK
 ```bash
 export JAVA_HOME="D:/Android studio/jbr"   # 按本机 JDK 路径调整（Windows Git Bash 示例）
 
-./gradlew :core:testDebugUnitTest          # 61 个单元测试
+./gradlew :core:testDebugUnitTest          # 62 个单元测试
 ./gradlew lintDebug                        # Android Lint
 ./gradlew assembleDebug                    # Debug APK
 ./gradlew assembleRelease                  # 未配置签名时回退 debug 签名（非生产签名）
@@ -191,6 +200,7 @@ export JAVA_HOME="D:/Android studio/jbr"   # 按本机 JDK 路径调整（Window
 2. 填写**目录地址**（如 `https://dav.jianguoyun.com/dav/我的坚果云/灵译`）或**完整 `.json` 文件地址**（如 `https://dav.jianguoyun.com/dav/灵译.json`）、用户名、应用密码；点 **测试连接**（`PROPFIND`）→ **保存配置** 或直接 **立即同步**。
 3. 默认开启“启动时自动同步”：应用下次启动在后台执行一次同步；状态区显示上次同步时间、计数与失败原因。
 4. 远端文件：目录地址时写入 `<目录>/lingo-vocabulary.json`；若填完整 `.json` 地址则直接写入该文件。格式 `{"version":1,"updatedAt":…,"entries":[…],"tombstones":[…]}`。
+   - **根地址兜底**：若填写的是 WebDAV 根地址（如 `https://dav.jianguoyun.com/dav/`），会在其下自动创建 `LingoTranslate/` 子目录并写入 `<根>/LingoTranslate/lingo-vocabulary.json`。坚果云等服务的 `/dav/` 是虚拟根目录，直接在根下 PUT 文件会返回 404；写入专用子目录可正常创建。GET/PUT 使用同一路径，因此后续同步不会丢文件。
 
 **URL 拼接、目录创建与上传**
 
@@ -205,7 +215,7 @@ export JAVA_HOME="D:/Android studio/jbr"   # 按本机 JDK 路径调整（Window
 - 删除通过 `sync_tombstones` 传播：若删除时间 ≥ 词条更新时间则保持删除；若另一端更新了词条则保留词条并丢弃旧 tombstone。
 - 先拉取远端并合并，再 `PUT` 合并后的快照，成功后应用到本地 Room；网络/解析/权限失败不会修改本地数据。
 - 每次增删改、收藏、评分、测验都会刷新 `updatedAt`；清空生词本会为全部词条写入 tombstone。
-- 安全：Basic Auth 使用 UTF-8；密码仅存本机应用私有 DataStore 并只发送到所配置的 WebDAV 服务器，不写日志。建议 HTTPS 与应用专用密码；`http://` 仅为兼容自建局域网服务保留。
+- 安全：Basic Auth 使用 UTF-8；密码仅存本机应用私有 DataStore 并只发送到所配置的 WebDAV 服务器，不写日志。应用 Manifest 设置 `usesCleartextTraffic="false"`，**仅支持 HTTPS**；请使用 `https://` 地址与应用专用密码。
 
 ---
 
@@ -261,7 +271,7 @@ git push origin v1.2.1
 
 ---
 
-## 测试覆盖（61 个用例）
+## 测试覆盖（62 个用例）
 
 - `LanguageDetectorTest`（7）：中/英/日/韩/俄/法/德/西检测与回退。
 - `TranslationEngineTest`（15）：离线/在线/回退/缓存/错误、单词富词典增强、关闭增强、长句跳过增强、增强失败不影响主翻译。
@@ -270,17 +280,18 @@ git push origin v1.2.1
 - `LearningRepositoryTest`（10）：生词 CRUD、标签规范化、示例生词幂等、评分/测验统计、`updatedAt` 与 tombstone、词典反查。
 - `TranslationRepositoryTest`（3）：历史落库/裁剪、收藏删除清空、缓存清理。
 - `CsvExporterTest`（4）：Anki 列、转义、标签规则、BOM。
-- `WebDavSyncRepositoryTest`（9，MockWebServer）：合并规则、tombstone、远端拉取+上传+本地落库、缺失目录 MKCOL、非法远端 JSON 中止、401/404 映射、非法 URL 拒绝；新增完整 `.json` 地址先建父目录（MKCOL 405 视为已存在）并接受 `204` 上传、中文/空格目录路径的 URL 编码、每次请求的 URL/方法/状态码日志。
+- `WebDavSyncRepositoryTest`（10，MockWebServer）：合并规则、tombstone、远端拉取+上传+本地落库、缺失目录 MKCOL、非法远端 JSON 中止、401/404 映射、非法 URL 拒绝；完整 `.json` 地址先建父目录（MKCOL 405 视为已存在）并接受 `204` 上传；中文/空格目录路径的 URL 编码；每次请求的 URL/方法/状态码日志；WebDAV 根地址自动写入 `LingoTranslate/` 子目录。
 - `CoreModuleTest`（1）：真实 Koin `coreModule` + 内存 DAO 解析翻译/学习/增强/WebDAV 依赖图。
 
 ---
 
-## 本地验证记录（2026-12-19，v1.2.1）
+## 本地验证记录（2026-12-19，v1.2.2）
 
 - **完整命令**：`./gradlew lintDebug testDebugUnitTest assembleRelease --console=plain` → **BUILD SUCCESSFUL**。
-- **单测**：**61 个通过，0 失败，0 跳过**（9 个测试类，含 WebDAV 新增 2 个用例）。
-- **Lint**：**0 errors / 90 warnings**（未使用资源、依赖新版本、英文复数候选、Manifest API 属性提示等非阻断项）。
-- **APK（本地默认包）**：`dist/app-release.apk`，**2,608,409 bytes（约 2.5 MB）**，`versionCode=5 / versionName=1.2.1`，包名 `app.lingotranslate.dev`，minSdk 26 / targetSdk 35；`aapt`/`zipalign`/`apksigner` v2 通过；SHA-256 `3010c781df84f0290384c73831307031ef87489156a533edf1448cd4e813858b`；签名 `CN=Android Debug`（**非生产签名**，供直接安装测试；正式包由 GitHub Actions 用 Secrets 重签）。
+- **单测**：**62 个通过，0 失败，0 跳过**（9 个测试类，含 WebDAV 根地址写入用例）。
+- **Lint**：**0 errors / 90 warnings**（未使用资源、英文复数候选、Manifest API 属性提示等非阻断项）。
+- **APK（本地默认包）**：`app/build/outputs/apk/release/app-release.apk`，**2,608,949 bytes（约 2.5 MB）**，`versionCode=6 / versionName=1.2.2`，包名 `app.lingotranslate.dev`，minSdk 26 / targetSdk 35；`aapt`/`zipalign`/`apksigner` v2 通过；SHA-256 `be52025fedce22587afce7240ddb8ab4b59e558867594bbac4e8c4bc0570c5ca`；签名 `CN=Android Debug`（**非生产签名**，供直接安装测试；正式包由 GitHub Actions 用 Secrets 重签）。
+- **可复现构建**：已关闭归档时间戳并固定文件顺序；F-Droid 可用同一 commit 复现构建并比对 APK。
 - **正式签名链路已验证**：使用临时测试 keystore 通过 `RELEASE_STORE_FILE/RELEASE_STORE_PASSWORD/RELEASE_KEY_ALIAS/RELEASE_KEY_PASSWORD` 注入构建，产物 `apksigner` 证书为 `CN=Lingo Test Release`、`BuildConfig.IS_RELEASE_SIGNED=true`（测试证书仅存于本机临时目录，未进入仓库/交付 APK）。
 - **未执行项**：本机仍无连接设备/可用模拟器，未做 v1.2.1 真机交互验证；WebDAV 上传 404 修复通过 MockWebServer 覆盖（.json 完整地址先 MKCOL 父目录、405 视为已存在、204/201 成功、中文/空格路径编码、请求日志），未连接真实坚果云账号端到端复测；有道接口解析基于真实响应结构并通过 MockWebServer 单测，但未在真机网络环境端到端复测；GitHub Actions 已多次推送验证，需将四个 Secrets 从 **Codespaces secrets** 复制到同一菜单下的 **Actions** 后重跑，正式签名方能生效。
 

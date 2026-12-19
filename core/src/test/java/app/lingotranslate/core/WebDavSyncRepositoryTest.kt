@@ -157,17 +157,17 @@ class WebDavSyncRepositoryTest {
 
         val propfind = server.takeRequest()
         assertEquals("PROPFIND", propfind.method)
-        assertEquals("/dav", propfind.path)
+        assertEquals("/dav/LingoTranslate", propfind.path)
         val expectedAuth = okhttp3.Credentials.basic("alice", "secret", Charsets.UTF_8)
         assertEquals(expectedAuth, propfind.getHeader("Authorization"))
 
         val get = server.takeRequest()
         assertEquals("GET", get.method)
-        assertEquals("/dav/lingo-vocabulary.json", get.path)
+        assertEquals("/dav/LingoTranslate/lingo-vocabulary.json", get.path)
 
         val put = server.takeRequest()
         assertEquals("PUT", put.method)
-        assertEquals("/dav/lingo-vocabulary.json", put.path)
+        assertEquals("/dav/LingoTranslate/lingo-vocabulary.json", put.path)
         assertEquals(expectedAuth, put.getHeader("Authorization"))
         val uploaded = json.decodeFromString<VocabularySyncPayload>(put.body.readUtf8())
         assertEquals(setOf("apple", "banana", "localOnly"), uploaded.entries.map { it.word }.toSet())
@@ -237,10 +237,10 @@ class WebDavSyncRepositoryTest {
 
     @Test
     fun sync_fullJsonUrl_ensuresParentAndAccepts204Upload() = runTest {
-        val fileUrl = server.url("/dav/custom.json").toString()
+        val fileUrl = server.url("/dav/notes/custom.json").toString()
         val config = WebDavConfig(url = fileUrl, username = "alice", password = "secret")
-        server.enqueue(MockResponse().setResponseCode(404)) // PROPFIND /dav (parent missing)
-        server.enqueue(MockResponse().setResponseCode(405)) // MKCOL /dav -> already exists
+        server.enqueue(MockResponse().setResponseCode(404)) // PROPFIND /dav/notes (parent missing)
+        server.enqueue(MockResponse().setResponseCode(405)) // MKCOL /dav/notes -> already exists
         server.enqueue(MockResponse().setResponseCode(404)) // GET custom.json missing
         server.enqueue(MockResponse().setResponseCode(204)) // PUT created (204 No Content)
 
@@ -250,11 +250,11 @@ class WebDavSyncRepositoryTest {
         val requests = (1..4).map { server.takeRequest() }
         assertEquals(listOf("PROPFIND", "MKCOL", "GET", "PUT"), requests.map { it.method })
         assertEquals(
-            listOf("/dav", "/dav", "/dav/custom.json", "/dav/custom.json"),
+            listOf("/dav/notes", "/dav/notes", "/dav/notes/custom.json", "/dav/notes/custom.json"),
             requests.map { it.path }
         )
-        assertTrue(logs.any { it == "WebDAV PROPFIND ${server.url("/dav")} -> HTTP 404" })
-        assertTrue(logs.any { it == "WebDAV MKCOL ${server.url("/dav")} -> HTTP 405" })
+        assertTrue(logs.any { it == "WebDAV PROPFIND ${server.url("/dav/notes")} -> HTTP 404" })
+        assertTrue(logs.any { it == "WebDAV MKCOL ${server.url("/dav/notes")} -> HTTP 405" })
         assertTrue(logs.any { it == "WebDAV PUT $fileUrl -> HTTP 204" })
     }
 
@@ -279,6 +279,29 @@ class WebDavSyncRepositoryTest {
         assertEquals("$encodedFolder", requests[0].path)
         assertTrue(logs.any { it.contains("PROPFIND ") && it.contains(encodedFolder) && it.contains("HTTP 207") })
         assertTrue(logs.any { it.contains("PUT ") && it.contains(encodedFile) && it.contains("HTTP 201") })
+    }
+
+    @Test
+    fun sync_webDavRoot_createsAppCollectionBeforeWritingSnapshot() = runTest {
+        // 坚果云-style root: write into a dedicated collection instead of the virtual root.
+        server.enqueue(MockResponse().setResponseCode(404)) // PROPFIND /dav/LingoTranslate missing
+        server.enqueue(MockResponse().setResponseCode(201)) // MKCOL created
+        server.enqueue(MockResponse().setResponseCode(404)) // GET snapshot missing
+        server.enqueue(MockResponse().setResponseCode(201)) // PUT snapshot created
+
+        repository.sync(config())
+
+        val requests = (1..4).map { server.takeRequest() }
+        assertEquals(listOf("PROPFIND", "MKCOL", "GET", "PUT"), requests.map { it.method })
+        assertEquals(
+            listOf(
+                "/dav/LingoTranslate",
+                "/dav/LingoTranslate",
+                "/dav/LingoTranslate/lingo-vocabulary.json",
+                "/dav/LingoTranslate/lingo-vocabulary.json"
+            ),
+            requests.map { it.path }
+        )
     }
 
     @Test

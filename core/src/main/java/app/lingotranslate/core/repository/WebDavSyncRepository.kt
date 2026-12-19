@@ -46,6 +46,14 @@ internal data class WebDavTargets(
 
 private const val DEFAULT_FILE_NAME = "lingo-vocabulary.json"
 
+/**
+ * Some providers (notably 坚果云) expose `/dav/` as a virtual root: reading it works, but PUT of a
+ * file directly at the root returns 404. Writing into a dedicated collection below the root works.
+ * When the configured URL is the WebDAV root itself, place the snapshot in this subfolder so GET
+ * and PUT always use the same, writable location.
+ */
+private const val ROOT_COLLECTION_NAME = "LingoTranslate"
+
 private fun WebDavConfig.resolveTargets(): WebDavTargets {
     val parsed = baseUrl.toHttpUrlOrNull()
         ?: throw WebDavException("WebDAV 地址无效，请填写以 https:// 或 http:// 开头的目录地址。")
@@ -65,9 +73,16 @@ private fun WebDavConfig.resolveTargets(): WebDavTargets {
         fileName = DEFAULT_FILE_NAME
         parentSegments = segments
     }
+    // Root URLs such as `/dav` or `/` have at most one path segment. Put the snapshot in a real
+    // collection underneath them so providers that reject root-level writes still work.
+    val effectiveParent = if (parentSegments.size <= 1) {
+        parentSegments + ROOT_COLLECTION_NAME
+    } else {
+        parentSegments
+    }
     return WebDavTargets(
-        collection = parsed.rebuildPath(parentSegments),
-        file = parsed.rebuildPath(parentSegments + fileName)
+        collection = parsed.rebuildPath(effectiveParent),
+        file = parsed.rebuildPath(effectiveParent + fileName)
     )
 }
 
