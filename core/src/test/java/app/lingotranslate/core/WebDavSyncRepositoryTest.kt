@@ -29,6 +29,7 @@ class WebDavSyncRepositoryTest {
     private lateinit var syncDao: FakeSyncDao
     private lateinit var repository: WebDavSyncRepository
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val logs = mutableListOf<String>()
     private var now = 1_000L
 
     @Before
@@ -37,7 +38,12 @@ class WebDavSyncRepositoryTest {
         server.start()
         vocabularyDao = FakeVocabularyDao()
         syncDao = FakeSyncDao()
-        repository = WebDavSyncRepository(vocabularyDao, syncDao, clock = { now })
+        repository = WebDavSyncRepository(
+            vocabularyDao,
+            syncDao,
+            clock = { now },
+            logger = { logs += it }
+        )
     }
 
     @After
@@ -227,6 +233,52 @@ class WebDavSyncRepositoryTest {
         server.enqueue(MockResponse().setResponseCode(207))
         repository.testConnection(config())
         assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun sync_fullJsonUrl_ensuresParentAndAccepts204Upload() = runTest {
+        val fileUrl = server.url("/dav/custom.json").toString()
+        val config = WebDavConfig(url = fileUrl, username = "alice", password = "secret")
+        server.enqueue(MockResponse().setResponseCode(404)) // PROPFIND /dav (parent missing)
+        server.enqueue(MockResponse().setResponseCode(405)) // MKCOL /dav -> already exists
+        server.enqueue(MockResponse().setResponseCode(404)) // GET custom.json missing
+        server.enqueue(MockResponse().setResponseCode(204)) // PUT created (204 No Content)
+
+        val result = repository.sync(config)
+
+        assertEquals(0, result.total)
+        val requests = (1..4).map { server.takeRequest() }
+        assertEquals(listOf("PROPFIND", "MKCOL", "GET", "PUT"), requests.map { it.method })
+        assertEquals(
+            listOf("/dav", "/dav", "/dav/custom.json", "/dav/custom.json"),
+            requests.map { it.path }
+        )
+        assertTrue(logs.any { it == "WebDAV PROPFIND ${server.url("/dav")} -> HTTP 404" })
+        assertTrue(logs.any { it == "WebDAV MKCOL ${server.url("/dav")} -> HTTP 405" })
+        assertTrue(logs.any { it == "WebDAV PUT $fileUrl -> HTTP 204" })
+    }
+
+    @Test
+    fun sync_percentEncodesFolderPathForAllRequests() = runTest {
+        val folderUrl = server.url("/dav/")
+            .newBuilder()
+            .addPathSegment("我的 词库")
+            .build()
+            .toString()
+        val encodedFolder = "/dav/%E6%88%91%E7%9A%84%20%E8%AF%8D%E5%BA%93"
+        val encodedFile = "$encodedFolder/lingo-vocabulary.json"
+        server.enqueue(MockResponse().setResponseCode(207))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(json.encodeToString(VocabularySyncPayload())))
+        server.enqueue(MockResponse().setResponseCode(201))
+
+        repository.sync(WebDavConfig(url = folderUrl, username = "alice", password = "secret"))
+
+        val requests = (1..3).map { server.takeRequest() }
+        assertEquals(listOf("PROPFIND", "GET", "PUT"), requests.map { it.method })
+        assertEquals(listOf(encodedFolder, encodedFile, encodedFile), requests.map { it.path })
+        assertEquals("$encodedFolder", requests[0].path)
+        assertTrue(logs.any { it.contains("PROPFIND ") && it.contains(encodedFolder) && it.contains("HTTP 207") })
+        assertTrue(logs.any { it.contains("PUT ") && it.contains(encodedFile) && it.contains("HTTP 201") })
     }
 
     @Test

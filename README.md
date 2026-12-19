@@ -4,12 +4,19 @@
 
 - 应用名：**LingoTranslate**（中文显示“灵译”）
 - 包名 / namespace：`app.lingotranslate.dev`
-- 当前版本：**1.2.0**（versionCode 4）；最低 Android 8.0（API 26），targetSdk / compileSdk 35
+- 当前版本：**1.2.1**（versionCode 5）；最低 Android 8.0（API 26），targetSdk / compileSdk 35
 - 开源协议：**MIT**（见 [LICENSE](LICENSE)）；参考项目归属见 [NOTICE.md](NOTICE.md)
 - 技术选型决策：[docs/adr/0001-tech-stack.md](docs/adr/0001-tech-stack.md)
 - MD3 Expressive 设计说明：[docs/design/m3-expressive.md](docs/design/m3-expressive.md)
 
 > 本项目参考了开源项目 June（GPL-3.0）的 Material 3 设计语言、设置页信息架构与工程分层；**未复制任何源码或资源**，全部界面和业务代码均为独立实现，并以 MIT 发布。
+
+---
+
+## v1.2.1 更新摘要
+
+1. **WebDAV 上传 404 修复**：改用 `HttpUrl` 按路径段重组并 URL 编码；无论填目录地址还是完整 `.json` 文件地址，同步前都会确保文件父目录存在（`PROPFIND` → 必要时 `MKCOL`，`405` 视为已存在）；`PUT` 返回 `404/409` 时重新建目录并重试一次；`200/201/204` 及任意 `2xx` 均视为上传成功。
+2. **WebDAV 请求诊断**：每次请求输出 `WebDAV <METHOD> <完整URL> -> HTTP <code>` 到 Logcat（tag `LingoWebDav`）；失败提示包含方法、URL 与状态码；不打印密码、Authorization 或请求正文。
 
 ---
 
@@ -107,7 +114,7 @@ core/src/main/java/app/lingotranslate/core/
   repository/        TranslationRepository、LearningRepository、SettingsRepository、WebDavSyncRepository
   local/             LingoDatabase（v2：vocabulary.updatedAt + sync_tombstones + MIGRATION_1_2）
   dictionary/SeedData.kt、util/LanguageDetector.kt、CsvExporter.kt、di/CoreModule.kt
-core/src/test/...    9 个测试类 / 59 个用例
+core/src/test/...    9 个测试类 / 61 个用例
 docs/adr、docs/design、docs/screenshots
 .github/workflows/android-release.yml
 ```
@@ -143,7 +150,7 @@ sdk.dir=D\:\\AndroidSDK
 ```bash
 export JAVA_HOME="D:/Android studio/jbr"   # 按本机 JDK 路径调整（Windows Git Bash 示例）
 
-./gradlew :core:testDebugUnitTest          # 59 个单元测试
+./gradlew :core:testDebugUnitTest          # 61 个单元测试
 ./gradlew lintDebug                        # Android Lint
 ./gradlew assembleDebug                    # Debug APK
 ./gradlew assembleRelease                  # 未配置签名时回退 debug 签名（非生产签名）
@@ -181,9 +188,16 @@ export JAVA_HOME="D:/Android studio/jbr"   # 按本机 JDK 路径调整（Window
 路径：`首页右上角设置 → 数据与同步 → WebDAV 同步`。
 
 1. 在坚果云 / Nextcloud / 自建 WebDAV 中准备一个目录并获取应用专用密码。
-2. 填写目录地址（如 `https://dav.jianguoyun.com/dav/我的坚果云/灵译`；若目录不存在会在同步时尝试 `MKCOL` 创建，也可填以 `.json` 结尾的完整文件地址）、用户名、应用密码；点 **测试连接**（`PROPFIND`）→ **保存配置** 或直接 **立即同步**。
+2. 填写**目录地址**（如 `https://dav.jianguoyun.com/dav/我的坚果云/灵译`）或**完整 `.json` 文件地址**（如 `https://dav.jianguoyun.com/dav/灵译.json`）、用户名、应用密码；点 **测试连接**（`PROPFIND`）→ **保存配置** 或直接 **立即同步**。
 3. 默认开启“启动时自动同步”：应用下次启动在后台执行一次同步；状态区显示上次同步时间、计数与失败原因。
-4. 远端文件：目录下 `lingo-vocabulary.json`，格式 `{"version":1,"updatedAt":…,"entries":[…],"tombstones":[…]}`。
+4. 远端文件：目录地址时写入 `<目录>/lingo-vocabulary.json`；若填完整 `.json` 地址则直接写入该文件。格式 `{"version":1,"updatedAt":…,"entries":[…],"tombstones":[…]}`。
+
+**URL 拼接、目录创建与上传**
+
+- 使用 `HttpUrl` 解析后按路径段重新 `addPathSegment` 拼接，**中文、空格等路径段自动 URL 编码**，不再用字符串直接相拼；URL 内嵌账号/片段不会进入请求或日志。
+- 每次同步都会先确保**文件所在父目录**存在（包括填完整 `.json` 地址的情况）：先 `PROPFIND Depth: 0`；若 404/409/405 则 `MKCOL` 该目录，`2xx` 或 `405`（目录已存在）均视为成功。
+- `GET` 远端文件（404/409 视为空快照）→ 合并 → `PUT` 回写；`PUT` 若返回 404/409，会重新确保父目录后重试一次；**200 / 201 / 204 及其他 2xx 均视为上传成功**。
+- 诊断日志：Logcat tag `LingoWebDav`，每个请求打印 `WebDAV <METHOD> <完整 URL> -> HTTP <code>`（超时/网络错误打印 `TIMEOUT`/`ERROR <异常类型>`）；失败提示也包含方法、URL 与 HTTP 状态码；**不打印 Authorization、密码或请求正文**。查看命令：`adb logcat -s LingoWebDav`。
 
 **合并规则（本地优先）**
 
@@ -201,7 +215,7 @@ export JAVA_HOME="D:/Android studio/jbr"   # 按本机 JDK 路径调整（Window
 
 - `ubuntu-latest` + Temurin JDK 17 + `gradle/actions/setup-gradle@v4`，**直接复用 Runner 预装的 Android SDK**：不再使用 `android-actions/setup-android@v3`（它在新版 Runner 上会因 cmdline-tools 版本不匹配重装旧版，并执行已移除的 `sdkmanager tools`，报 `Failed to find package 'tools'`）；改为自动定位预装 `sdkmanager`，接受许可后安装 `platforms;android-35` 与 `build-tools;36.0.0`。
 - 执行 `./gradlew lintDebug testDebugUnitTest assembleRelease --stacktrace --no-daemon`；复制 `dist/app-release.apk` 与 `SIGNING_INFO.txt`；上传 artifact `LingoTranslate-<tag>`。
-- **构建成功后直接发版**：推送 `main` 时自动生成 `v<versionName>-build.<run_number>` 标签并创建/更新 GitHub Release（例如 `v1.2.0-build.12`）；推送 `v*` tag 时直接以该 tag 发版。Release 附件包含 `app-release.apk` 与 `SIGNING_INFO.txt`，正文记录版本、提交、触发方式与签名类型。
+- **构建成功后直接发版**：推送 `main` 时自动生成 `v<versionName>-build.<run_number>` 标签并创建/更新 GitHub Release（例如 `v1.2.1-build.12`）；推送 `v*` tag 时直接以该 tag 发版。Release 附件包含 `app-release.apk` 与 `SIGNING_INFO.txt`，正文记录版本、提交、触发方式与签名类型。
 
 ### 正式签名 Secrets（已在仓库 Secrets 配置）
 
@@ -223,8 +237,8 @@ export JAVA_HOME="D:/Android studio/jbr"   # 按本机 JDK 路径调整（Window
 git push origin main
 
 # 可选：指定正式版本标签（使用该 tag 作为 Release）
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.2.1
+git push origin v1.2.1
 ```
 
 未配置完整签名 Secrets 时，工作流仍会用 debug 签名完成构建并发布，但会标记为 prerelease、输出 `::warning::`，并在 Release 正文与 `SIGNING_INFO.txt` 中标注“非生产签名”。
@@ -247,7 +261,7 @@ git push origin v1.2.0
 
 ---
 
-## 测试覆盖（59 个用例）
+## 测试覆盖（61 个用例）
 
 - `LanguageDetectorTest`（7）：中/英/日/韩/俄/法/德/西检测与回退。
 - `TranslationEngineTest`（15）：离线/在线/回退/缓存/错误、单词富词典增强、关闭增强、长句跳过增强、增强失败不影响主翻译。
@@ -256,19 +270,19 @@ git push origin v1.2.0
 - `LearningRepositoryTest`（10）：生词 CRUD、标签规范化、示例生词幂等、评分/测验统计、`updatedAt` 与 tombstone、词典反查。
 - `TranslationRepositoryTest`（3）：历史落库/裁剪、收藏删除清空、缓存清理。
 - `CsvExporterTest`（4）：Anki 列、转义、标签规则、BOM。
-- `WebDavSyncRepositoryTest`（7，MockWebServer）：合并规则、tombstone、远端拉取+上传+本地落库、缺失目录 MKCOL、非法远端 JSON 中止、401/404 映射、非法 URL 拒绝。
+- `WebDavSyncRepositoryTest`（9，MockWebServer）：合并规则、tombstone、远端拉取+上传+本地落库、缺失目录 MKCOL、非法远端 JSON 中止、401/404 映射、非法 URL 拒绝；新增完整 `.json` 地址先建父目录（MKCOL 405 视为已存在）并接受 `204` 上传、中文/空格目录路径的 URL 编码、每次请求的 URL/方法/状态码日志。
 - `CoreModuleTest`（1）：真实 Koin `coreModule` + 内存 DAO 解析翻译/学习/增强/WebDAV 依赖图。
 
 ---
 
-## 本地验证记录（2026-12-19，v1.2.0）
+## 本地验证记录（2026-12-19，v1.2.1）
 
 - **完整命令**：`./gradlew lintDebug testDebugUnitTest assembleRelease --console=plain` → **BUILD SUCCESSFUL**。
-- **单测**：**59 个通过，0 失败，0 跳过**（9 个测试类）。
-- **Lint**：**0 errors / 141 warnings**（未使用资源、依赖新版本、英文复数候选、Manifest API 属性提示等非阻断项）。
-- **APK（本地默认包）**：`dist/app-release.apk`，**2,608,385 bytes（约 2.5 MB）**，`versionCode=4 / versionName=1.2.0`，包名 `app.lingotranslate.dev`，minSdk 26 / targetSdk 35；`aapt`/`zipalign`/`apksigner` v2 通过；SHA-256 `bcfaa4c8ca12f1d75f07fbdaee23447839e557a36d3f8aff6c3df03829ba68e6`；签名 `CN=Android Debug`（**非生产签名**，供直接安装测试；正式包由 GitHub Actions 用 Secrets 重签）。
+- **单测**：**61 个通过，0 失败，0 跳过**（9 个测试类，含 WebDAV 新增 2 个用例）。
+- **Lint**：**0 errors / 90 warnings**（未使用资源、依赖新版本、英文复数候选、Manifest API 属性提示等非阻断项）。
+- **APK（本地默认包）**：`dist/app-release.apk`，**2,608,409 bytes（约 2.5 MB）**，`versionCode=5 / versionName=1.2.1`，包名 `app.lingotranslate.dev`，minSdk 26 / targetSdk 35；`aapt`/`zipalign`/`apksigner` v2 通过；SHA-256 `3010c781df84f0290384c73831307031ef87489156a533edf1448cd4e813858b`；签名 `CN=Android Debug`（**非生产签名**，供直接安装测试；正式包由 GitHub Actions 用 Secrets 重签）。
 - **正式签名链路已验证**：使用临时测试 keystore 通过 `RELEASE_STORE_FILE/RELEASE_STORE_PASSWORD/RELEASE_KEY_ALIAS/RELEASE_KEY_PASSWORD` 注入构建，产物 `apksigner` 证书为 `CN=Lingo Test Release`、`BuildConfig.IS_RELEASE_SIGNED=true`（测试证书仅存于本机临时目录，未进入仓库/交付 APK）。
-- **未执行项**：本机仍无连接设备/可用模拟器，未做 v1.2.0 真机交互验证（形状居中、问候卡片、设置回退动画仅通过代码与构建校验）；WebDAV 使用 MockWebServer 验证协议与合并逻辑，未连接真实坚果云账号；有道接口解析基于真实响应结构并通过 MockWebServer 单测，但未在真机网络环境端到端复测；GitHub Actions 无法在本机执行，工作流已通过 YAML 解析与 shell 语法检查，需推送 `main` 后观察 Runner 日志与自动发布的 Release。
+- **未执行项**：本机仍无连接设备/可用模拟器，未做 v1.2.1 真机交互验证；WebDAV 上传 404 修复通过 MockWebServer 覆盖（.json 完整地址先 MKCOL 父目录、405 视为已存在、204/201 成功、中文/空格路径编码、请求日志），未连接真实坚果云账号端到端复测；有道接口解析基于真实响应结构并通过 MockWebServer 单测，但未在真机网络环境端到端复测；GitHub Actions 已多次推送验证，需将四个 Secrets 从 **Codespaces secrets** 复制到同一菜单下的 **Actions** 后重跑，正式签名方能生效。
 
 ---
 

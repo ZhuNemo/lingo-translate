@@ -402,7 +402,7 @@
     <string name="webdav_intro">可选功能：把生词本与复习进度同步到你自己的 WebDAV 目录（如坚果云、Nextcloud）。不配置或同步失败都不会影响本地存储与复习。</string>
     <string name="webdav_local_first">本地优先：按词条更新时间合并，删除通过 tombstone 传播，避免误删或“复活”。</string>
     <string name="webdav_url">WebDAV 目录地址</string>
-    <string name="webdav_url_hint">https://dav.example.com/dav/ 或坚果云目录地址</string>
+    <string name="webdav_url_hint">https://dav.example.com/dav/（目录，或完整 .json 文件地址）</string>
     <string name="webdav_username">用户名</string>
     <string name="webdav_username_hint">登录用户名</string>
     <string name="webdav_password">密码 / 应用密码</string>

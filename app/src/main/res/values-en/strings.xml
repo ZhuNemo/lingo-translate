@@ -402,7 +402,7 @@
     <string name="webdav_intro">Optional: sync your vocabulary and review progress to your own WebDAV folder (e.g. Jianguoyun, Nextcloud). Local storage and review keep working without it or when sync fails.</string>
     <string name="webdav_local_first">Local-first: merged by word update time, with tombstones so deletions do not resurrect words.</string>
     <string name="webdav_url">WebDAV folder URL</string>
-    <string name="webdav_url_hint">https://dav.example.com/dav/ or your WebDAV folder URL</string>
+    <string name="webdav_url_hint">https://dav.example.com/dav/ (folder or full .json file URL)</string>
     <string name="webdav_username">Username</string>
     <string name="webdav_username_hint">Account username</string>
     <string name="webdav_password">Password / app password</string>

@@ -1,5 +1,6 @@
 package app.lingotranslate.core.di
 
+import android.util.Log
 import app.lingotranslate.core.local.DictionaryDao
 import app.lingotranslate.core.local.HistoryDao
 import app.lingotranslate.core.local.LingoDatabase
@@ -32,7 +33,13 @@ val coreModule = module {
     single<SyncDao> { get<LingoDatabase>().syncDao() }
 
     single { LearningRepository(vocabularyDao = get(), dictionaryDao = get(), syncDao = get()) }
-    single { WebDavSyncRepository(vocabularyDao = get(), syncDao = get()) }
+    single {
+        WebDavSyncRepository(
+            vocabularyDao = get(),
+            syncDao = get(),
+            logger = { message -> Log.d("LingoWebDav", message) }
+        )
+    }
     single<DictionaryEnricher> { YoudaoDictionaryEnricher() }
     single { OfflineDictionaryProvider(dictionaryEntries = { get<LearningRepository>().allDictionaryEntries() }) }
     // TranslationEngine asks for the TranslationProvider interface, so bind the concrete online

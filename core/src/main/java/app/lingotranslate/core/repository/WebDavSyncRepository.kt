@@ -15,21 +15,69 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.Credentials
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 data class WebDavConfig(
     val url: String,
     val username: String = "",
     val password: String = ""
 ) {
-    val baseUrl: String get() = url.trim().trimEnd('/')
-    val fileUrl: String get() = if (baseUrl.endsWith(".json", ignoreCase = true)) baseUrl else "$baseUrl/lingo-vocabulary.json"
-    val collectionUrl: String get() = if (baseUrl.endsWith(".json", ignoreCase = true)) baseUrl.substringBeforeLast('/') else baseUrl
+    val baseUrl: String get() = url.trim()
     val hasValidScheme: Boolean get() = baseUrl.startsWith("https://", true) || baseUrl.startsWith("http://", true)
+}
+
+/**
+ * Normalised WebDAV endpoints:
+ * - [collection] is the parent folder that is PROPFIND/MKCOL'd before reading or writing;
+ * - [file] is the JSON snapshot itself (directly under [collection]).
+ *
+ * Accepts either a folder URL (`/dav/`, `/dav/sub/`) or a full file URL (`/dav/custom.json`).
+ */
+internal data class WebDavTargets(
+    val collection: HttpUrl,
+    val file: HttpUrl
+)
+
+private const val DEFAULT_FILE_NAME = "lingo-vocabulary.json"
+
+private fun WebDavConfig.resolveTargets(): WebDavTargets {
+    val parsed = baseUrl.toHttpUrlOrNull()
+        ?: throw WebDavException("WebDAV 地址无效，请填写以 https:// 或 http:// 开头的目录地址。")
+    if (!parsed.scheme.equals("http", true) && !parsed.scheme.equals("https", true)) {
+        throw WebDavException("WebDAV 地址无效，请填写以 https:// 或 http:// 开头的目录地址。")
+    }
+    // pathSegments are decoded by OkHttp; rebuild them with addPathSegment() so each segment
+    // is URL-encoded exactly once (spaces, Chinese folder names, % etc.).
+    val segments = parsed.pathSegments.dropLastWhile { it.isEmpty() }
+    val last = segments.lastOrNull()
+    val fileName: String
+    val parentSegments: List<String>
+    if (last != null && last.endsWith(".json", ignoreCase = true)) {
+        fileName = last
+        parentSegments = segments.dropLast(1)
+    } else {
+        fileName = DEFAULT_FILE_NAME
+        parentSegments = segments
+    }
+    return WebDavTargets(
+        collection = parsed.rebuildPath(parentSegments),
+        file = parsed.rebuildPath(parentSegments + fileName)
+    )
+}
+
+private fun HttpUrl.rebuildPath(segments: List<String>): HttpUrl {
+    val builder = newBuilder()
+    builder.encodedPath("/")
+    segments.forEach { segment -> if (segment.isNotEmpty()) builder.addPathSegment(segment) }
+    // Never carry URL-embedded credentials or fragments into requests or logs.
+    builder.username("").password("").fragment(null)
+    return builder.build()
 }
 
 class WebDavException(message: String, val httpCode: Int? = null, cause: Throwable? = null) : Exception(message, cause)
@@ -90,13 +138,15 @@ class WebDavSyncRepository(
     private val syncDao: SyncDao,
     private val client: OkHttpClient = defaultClient(),
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true },
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Receives redacted request diagnostics: method, full URL and HTTP status (never credentials/body). */
+    private val logger: (String) -> Unit = {}
 ) {
 
     suspend fun testConnection(config: WebDavConfig) = withContext(Dispatchers.IO) {
-        validate(config)
+        val targets = config.resolveTargets()
         val response = execute(
-            baseRequest(config, config.collectionUrl)
+            baseRequest(config, targets.collection)
                 .method("PROPFIND", null)
                 .header("Depth", "0")
                 .build()
@@ -114,14 +164,14 @@ class WebDavSyncRepository(
     }
 
     suspend fun sync(config: WebDavConfig): WebDavSyncResult = withContext(Dispatchers.IO) {
-        validate(config)
+        val targets = config.resolveTargets()
         val now = clock()
-        ensureCollection(config)
-        val remote = fetchRemote(config)
+        ensureCollection(config, targets)
+        val remote = fetchRemote(config, targets)
         val local = vocabularyDao.getAll()
         val localTombstones = syncDao.getAll()
         val merged = merge(local, localTombstones, remote, now)
-        putRemote(config, merged)
+        putRemote(config, targets, merged)
         val result = applyMerged(merged, local, now)
         WebDavSyncResult(
             added = result.first,
@@ -181,8 +231,8 @@ class WebDavSyncRepository(
         )
     }
 
-    private suspend fun fetchRemote(config: WebDavConfig): VocabularySyncPayload {
-        val request = baseRequest(config, config.fileUrl).get().build()
+    private suspend fun fetchRemote(config: WebDavConfig, targets: WebDavTargets): VocabularySyncPayload {
+        val request = baseRequest(config, targets.file).get().build()
         execute(request).use { response ->
             return when {
                 response.code == 404 || response.code == 409 -> VocabularySyncPayload()
@@ -195,75 +245,101 @@ class WebDavSyncRepository(
                             json.decodeFromString<VocabularySyncPayload>(body)
                         } catch (e: Exception) {
                             throw WebDavException(
-                                "远端同步文件格式无法解析，为避免覆盖已取消本次同步。请先备份或删除远端的 lingo-vocabulary.json。",
+                                "远端同步文件格式无法解析，为避免覆盖已取消本次同步。请先备份或删除远端的 ${targets.file}。",
                                 cause = e
                             )
                         }
                     }
                 }
                 response.code == 401 || response.code == 403 -> throw WebDavException(
-                    "认证失败（HTTP ${response.code}），请检查 WebDAV 用户名或应用密码。",
+                    "认证失败（GET ${targets.file}，HTTP ${response.code}），请检查 WebDAV 用户名或应用密码。",
                     response.code
                 )
-                else -> throw WebDavException("读取远端数据失败（HTTP ${response.code}）。", response.code)
+                else -> throw WebDavException(
+                    "读取远端数据失败（GET ${targets.file}，HTTP ${response.code}）。",
+                    response.code
+                )
             }
         }
     }
 
-    private fun ensureCollection(config: WebDavConfig) {
-        if (config.baseUrl.endsWith(".json", ignoreCase = true)) return
-        val propfind = baseRequest(config, config.collectionUrl)
+    /** Ensures the parent folder of [targets.file] exists (including when a full .json URL is configured). */
+    private fun ensureCollection(config: WebDavConfig, targets: WebDavTargets) {
+        val collectionUrl = targets.collection.toString()
+        val propfind = baseRequest(config, targets.collection)
             .method("PROPFIND", null)
             .header("Depth", "0")
             .build()
         execute(propfind).use { response ->
             when {
-                response.isSuccessful || response.code == 405 -> return
+                response.isSuccessful -> return
+                response.code == 405 -> Unit // PROPFIND unsupported: let MKCOL confirm existence or create it.
                 response.code == 401 || response.code == 403 -> throw WebDavException(
-                    "认证失败（HTTP ${response.code}），请检查 WebDAV 用户名或应用密码。",
+                    "认证失败（PROPFIND $collectionUrl，HTTP ${response.code}），请检查 WebDAV 用户名或应用密码。",
                     response.code
                 )
                 response.code == 404 || response.code == 409 -> Unit
-                else -> throw WebDavException("检查 WebDAV 目录失败（HTTP ${response.code}）。", response.code)
-            }
-        }
-        val mkcol = baseRequest(config, config.collectionUrl).method("MKCOL", null).build()
-        execute(mkcol).use { response ->
-            if (response.isSuccessful || response.code == 405) return
-            throw when (response.code) {
-                401, 403 -> WebDavException(
-                    "认证失败（HTTP ${response.code}），请检查 WebDAV 用户名或应用密码。",
+                else -> throw WebDavException(
+                    "检查 WebDAV 目录失败（PROPFIND $collectionUrl，HTTP ${response.code}）。",
                     response.code
                 )
-                409 -> WebDavException("无法创建 WebDAV 目录（HTTP 409），请确认地址的上级目录存在且有写入权限。", 409)
-                else -> WebDavException("创建 WebDAV 目录失败（HTTP ${response.code}）。", response.code)
+            }
+        }
+        val mkcol = baseRequest(config, targets.collection).method("MKCOL", null).build()
+        execute(mkcol).use { response ->
+            when {
+                response.isSuccessful -> return
+                response.code == 405 -> return // 405 Method Not Allowed: the collection already exists.
+                response.code == 401 || response.code == 403 -> throw WebDavException(
+                    "认证失败（MKCOL $collectionUrl，HTTP ${response.code}），请检查 WebDAV 用户名或应用密码。",
+                    response.code
+                )
+                response.code == 409 -> throw WebDavException(
+                    "无法创建 WebDAV 目录（MKCOL $collectionUrl，HTTP 409），请确认地址的上级目录存在且有写入权限。",
+                    409
+                )
+                else -> throw WebDavException(
+                    "创建 WebDAV 目录失败（MKCOL $collectionUrl，HTTP ${response.code}）。",
+                    response.code
+                )
             }
         }
     }
 
-    private fun putRemote(config: WebDavConfig, payload: VocabularySyncPayload) {
+    private fun putRemote(config: WebDavConfig, targets: WebDavTargets, payload: VocabularySyncPayload) {
         val body = json.encodeToString(payload).toRequestBody(JSON_MEDIA_TYPE)
-        val request = baseRequest(config, config.fileUrl).put(body).build()
-        execute(request).use { response ->
+        val first = baseRequest(config, targets.file).put(body).build()
+        execute(first).use { response ->
             when {
-                response.isSuccessful -> return
+                isUploadSuccess(response) -> return
                 response.code == 409 || response.code == 404 -> Unit
                 response.code == 401 || response.code == 403 -> throw WebDavException(
-                    "认证失败（HTTP ${response.code}），请检查 WebDAV 用户名或应用密码。",
+                    "认证失败（PUT ${targets.file}，HTTP ${response.code}），请检查 WebDAV 用户名或应用密码。",
                     response.code
                 )
-                else -> throw WebDavException("上传同步数据失败（HTTP ${response.code}）。", response.code)
+                else -> throw WebDavException(
+                    "上传同步数据失败（PUT ${targets.file}，HTTP ${response.code}）。",
+                    response.code
+                )
             }
         }
-        // Directory might have disappeared or been created lazily: try once after ensuring it.
-        ensureCollection(config)
-        val retry = baseRequest(config, config.fileUrl).put(body).build()
+        // Parent could have been missing (404/409): ensure it exists, then retry the upload once.
+        logger("WebDAV PUT ${targets.file} was rejected (HTTP 404/409); ensuring parent collection and retrying")
+        ensureCollection(config, targets)
+        val retry = baseRequest(config, targets.file).put(body).build()
         execute(retry).use { response ->
-            if (!response.isSuccessful) {
-                throw WebDavException("上传同步数据失败（HTTP ${response.code}）。", response.code)
+            if (!isUploadSuccess(response)) {
+                throw WebDavException(
+                    "上传同步数据失败（PUT ${targets.file}，HTTP ${response.code}）。",
+                    response.code
+                )
             }
         }
     }
+
+    /** 201 Created / 204 No Content (and any other 2xx) count as a successful upload. */
+    private fun isUploadSuccess(response: Response): Boolean =
+        response.code == 201 || response.code == 204 || response.isSuccessful
 
     private suspend fun applyMerged(
         merged: VocabularySyncPayload,
@@ -300,7 +376,7 @@ class WebDavSyncRepository(
         return Triple(added, updated, removed)
     }
 
-    private fun baseRequest(config: WebDavConfig, url: String): Request.Builder {
+    private fun baseRequest(config: WebDavConfig, url: HttpUrl): Request.Builder {
         val builder = Request.Builder().url(url).header("User-Agent", "LingoTranslate-WebDAV/1.0")
         if (config.username.isNotEmpty() || config.password.isNotEmpty()) {
             builder.header("Authorization", Credentials.basic(config.username, config.password, Charsets.UTF_8))
@@ -308,21 +384,27 @@ class WebDavSyncRepository(
         return builder
     }
 
-    private fun validate(config: WebDavConfig) {
-        if (!config.hasValidScheme || config.baseUrl.toHttpUrlOrNull() == null) {
-            throw WebDavException("WebDAV 地址无效，请填写以 https:// 或 http:// 开头的目录地址。")
+    private fun execute(request: Request): Response {
+        val method = request.method
+        val safeUrl = sanitizeUrl(request.url)
+        return try {
+            val response = client.newCall(request).execute()
+            logger("WebDAV $method $safeUrl -> HTTP ${response.code}")
+            response
+        } catch (e: SocketTimeoutException) {
+            logger("WebDAV $method $safeUrl -> TIMEOUT")
+            throw WebDavException("连接 WebDAV 服务器超时，请检查网络或服务器状态。", cause = e)
+        } catch (e: IOException) {
+            logger("WebDAV $method $safeUrl -> ERROR ${e.javaClass.simpleName}")
+            throw WebDavException("无法连接 WebDAV 服务器，请检查网络和地址。", cause = e)
+        } catch (e: IllegalArgumentException) {
+            logger("WebDAV $method $safeUrl -> INVALID REQUEST")
+            throw WebDavException("WebDAV 地址格式不正确。", cause = e)
         }
     }
 
-    private fun execute(request: Request) = try {
-        client.newCall(request).execute()
-    } catch (e: SocketTimeoutException) {
-        throw WebDavException("连接 WebDAV 服务器超时，请检查网络或服务器状态。", cause = e)
-    } catch (e: IOException) {
-        throw WebDavException("无法连接 WebDAV 服务器，请检查网络和地址。", cause = e)
-    } catch (e: IllegalArgumentException) {
-        throw WebDavException("WebDAV 地址格式不正确。", cause = e)
-    }
+    private fun sanitizeUrl(url: HttpUrl): String =
+        url.newBuilder().username("").password("").fragment(null).build().toString()
 
     private fun effectiveUpdated(word: SyncWord): Long = maxOf(word.updatedAt, word.createdAt)
 
