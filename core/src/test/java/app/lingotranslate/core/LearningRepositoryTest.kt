@@ -17,7 +17,7 @@ class LearningRepositoryTest {
     private val vocabularyDao = FakeVocabularyDao()
     private val dictionaryDao = FakeDictionaryDao()
     private var now = 1_000L
-    private val repository = LearningRepository(vocabularyDao, dictionaryDao) { now }
+    private val repository = LearningRepository(vocabularyDao, dictionaryDao, syncDao = null) { now }
 
     @Test
     fun ensureSeeded_loadsBuiltInDictionaryOnlyOnce() = runTest {
@@ -152,6 +152,37 @@ class LearningRepositoryTest {
         assertEquals("apple", repository.findDictionaryEntry("苹果")?.word)
         assertEquals("abandon", repository.findDictionaryEntry("放弃")?.word)
         assertNull(repository.findDictionaryEntry("not-in-dictionary"))
+    }
+
+    @Test
+    fun vocabularyMutations_updateTimestampAndTombstonesForSync() = runTest {
+        val vocab = FakeVocabularyDao()
+        val sync = FakeSyncDao()
+        var time = 1_000L
+        val repo = LearningRepository(vocab, FakeDictionaryDao(), sync) { time }
+
+        repo.addWord(VocabularyEntry(word = "Focus", meaning = "焦点"))
+        val added = repo.allVocabulary().single()
+        assertEquals(1_000L, added.updatedAt)
+
+        time = 2_000L
+        repo.toggleFavorite(added.id)
+        assertEquals(2_000L, repo.allVocabulary().single().updatedAt)
+
+        time = 3_000L
+        repo.deleteWord(added.id)
+        assertTrue(repo.allVocabulary().isEmpty())
+        assertEquals("focus", sync.getAll().single().word)
+        assertEquals(3_000L, sync.getAll().single().deletedAt)
+
+        time = 4_000L
+        repo.addWord(VocabularyEntry(word = "focus", meaning = "焦点"))
+        assertTrue(sync.getAll().isEmpty())
+        assertEquals(4_000L, repo.allVocabulary().single().updatedAt)
+
+        time = 5_000L
+        repo.clearVocabulary()
+        assertEquals(5_000L, sync.getAll().single().deletedAt)
     }
 
     @Test

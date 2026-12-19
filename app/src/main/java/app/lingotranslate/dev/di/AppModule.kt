@@ -11,11 +11,11 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val appModule = module {
-    viewModel { AppViewModel(get(), get()) }
+    viewModel { AppViewModel(get(), get(), get()) }
     viewModel { HomeViewModel(get(), get()) }
     viewModel { TranslateViewModel(get(), get(), get()) }
     viewModel { VocabularyViewModel(get()) }
     viewModel { DictionaryViewModel(get()) }
     viewModel { ReviewViewModel(get()) }
-    viewModel { SettingsViewModel(get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get()) }
 }

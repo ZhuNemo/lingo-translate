@@ -18,7 +18,8 @@ class TranslationEngine(
     private val onlineProvider: TranslationProvider,
     private val offlineProvider: OfflineDictionaryProvider,
     private val detector: LanguageDetector = LanguageDetector(),
-    private val cache: TranslationCache = TranslationCache()
+    private val cache: TranslationCache = TranslationCache(),
+    private val enricher: DictionaryEnricher? = null
 ) {
     private enum class Plan { OFFLINE_ONLY, ONLINE_FIRST_AUTO, ONLINE_FIRST_EXPLICIT, OFFLINE_NO_KEY }
 
@@ -26,7 +27,8 @@ class TranslationEngine(
         text: String,
         source: Language,
         target: Language,
-        preferred: ProviderType = ProviderType.AUTO
+        preferred: ProviderType = ProviderType.AUTO,
+        enrichOnline: Boolean = true
     ): TranslationOutcome {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) throw TranslationException("请输入要翻译的内容", "EMPTY_INPUT")
@@ -48,7 +50,7 @@ class TranslationEngine(
             ProviderType.AUTO -> if (onlineAvailable) Plan.ONLINE_FIRST_AUTO else Plan.OFFLINE_ONLY
             ProviderType.BAIDU -> if (onlineAvailable) Plan.ONLINE_FIRST_EXPLICIT else Plan.OFFLINE_NO_KEY
         }
-        val cacheKey = "${plan.name}|${effectiveSource.code}|${target.code}|$trimmed"
+        val cacheKey = "${plan.name}|${effectiveSource.code}|${target.code}|e=$enrichOnline|$trimmed"
         cache.get(cacheKey)?.let { return it.copy(fromCache = true) }
 
         val outcome: TranslationOutcome = when (plan) {
@@ -67,7 +69,8 @@ class TranslationEngine(
             Plan.ONLINE_FIRST_AUTO, Plan.ONLINE_FIRST_EXPLICIT -> {
                 try {
                     val output = onlineProvider.translate(trimmed, effectiveSource, target)
-                    buildOutcome(trimmed, output, effectiveSource, target, ProviderUsed.BAIDU, false, null)
+                    val base = buildOutcome(trimmed, output, effectiveSource, target, ProviderUsed.BAIDU, false, null)
+                    if (enrichOnline) enrichIfUseful(trimmed, base) else base
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -90,6 +93,28 @@ class TranslationEngine(
         }
         cache.put(cacheKey, outcome)
         return outcome
+    }
+
+    /** Adds POS-grouped senses, examples and word forms for single words / short phrases. Best effort. */
+    private suspend fun enrichIfUseful(text: String, outcome: TranslationOutcome): TranslationOutcome {
+        val provider = enricher ?: return outcome
+        if (!looksLikeWordOrPhrase(text)) return outcome
+        val details = try {
+            provider.lookup(text)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return outcome
+        return if (details.hasContent) outcome.copy(dictionaryDetails = details) else outcome
+    }
+
+    private fun looksLikeWordOrPhrase(text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.length > 32) return false
+        val parts = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (parts.isEmpty() || parts.size > 3) return false
+        return trimmed.all { it.isLetter() || it == '\'' || it == '-' || it.isWhitespace() }
     }
 
     private suspend fun offlineOnly(

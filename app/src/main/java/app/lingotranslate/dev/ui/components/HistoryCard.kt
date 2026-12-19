@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Star
@@ -24,9 +23,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.lingotranslate.core.model.ProviderUsed
 import app.lingotranslate.core.model.TranslationHistoryItem
 import app.lingotranslate.dev.R
+import app.lingotranslate.dev.ui.theme.ExpressiveShapes
 
 /** Compact history card used on Home and in the Translate history sheet. */
 @Composable
@@ -37,11 +36,10 @@ fun HistoryItemCard(
     modifier: Modifier = Modifier,
     onDelete: (() -> Unit)? = null
 ) {
-    val providerUsed = runCatching { ProviderUsed.valueOf(item.provider) }.getOrDefault(ProviderUsed.OFFLINE)
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = ExpressiveShapes.card(mirror = true, radius = 22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 14.dp)) {
@@ -54,8 +52,6 @@ fun HistoryItemCard(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.width(6.dp))
-                ProviderBadge(providerUsed = providerUsed, isDemo = item.isDemo)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onToggleFavorite) {
                     Icon(

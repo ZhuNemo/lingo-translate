@@ -24,9 +24,10 @@ class TranslationRepository(
         text: String,
         source: Language,
         target: Language,
-        preferred: ProviderType = ProviderType.AUTO
+        preferred: ProviderType = ProviderType.AUTO,
+        enrichOnline: Boolean = true
     ): TranslationOutcome {
-        val outcome = engine.translate(text, source, target, preferred)
+        val outcome = engine.translate(text, source, target, preferred, enrichOnline)
         val item = TranslationHistoryItem(
             sourceText = text.trim(),
             translatedText = outcome.translatedText,

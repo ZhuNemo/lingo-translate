@@ -1,7 +1,11 @@
 package app.lingotranslate.dev.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,10 +43,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +63,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lingotranslate.core.model.ProviderUsed
 import app.lingotranslate.dev.R
+import app.lingotranslate.dev.ui.theme.ExpressiveShapes
+import app.lingotranslate.dev.ui.theme.LingoMotion
 
 @Composable
 fun LingoIconButton(
@@ -85,11 +98,12 @@ fun IconBadge(
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
     size: Dp = 44.dp,
-    iconSize: Dp = 22.dp
+    iconSize: Dp = 22.dp,
+    shape: Shape = ExpressiveShapes.clover
 ) {
     Surface(
         modifier = modifier.size(size),
-        shape = RoundedCornerShape(size * 0.32f),
+        shape = shape,
         color = containerColor,
         contentColor = contentColor
     ) {
@@ -147,7 +161,7 @@ fun StatusBanner(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = ExpressiveShapes.card(mirror = true, radius = 20.dp),
         color = containerColor,
         contentColor = contentColor
     ) {
@@ -213,11 +227,29 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        var popped by remember(title) { mutableStateOf(false) }
+        LaunchedEffect(title) { popped = true }
+        val scale by animateFloatAsState(
+            targetValue = if (popped) 1f else 0.7f,
+            animationSpec = LingoMotion.spatial(),
+            label = "emptyStateScale"
+        )
+        val rotation by animateFloatAsState(
+            targetValue = if (popped) 0f else -10f,
+            animationSpec = LingoMotion.spatial(),
+            label = "emptyStateRotation"
+        )
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = ExpressiveShapes.byHash(title.hashCode()),
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(if (compact) 60.dp else 80.dp)
+            modifier = Modifier
+                .size(if (compact) 60.dp else 80.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    rotationZ = rotation
+                }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -289,7 +321,7 @@ fun SettingSection(
         )
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
+            shape = ExpressiveShapes.card(radius = 28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column(content = content)
@@ -442,12 +474,68 @@ fun MasteryIndicator(mastery: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/** Card with a subtle spring press scale and optional playful shape. */
+@Composable
+fun SpringCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = ExpressiveShapes.card(radius = 26.dp),
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = LingoMotion.spatialFast(),
+        label = "springCardPress"
+    )
+    Surface(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick
+            ),
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor
+    ) {
+        Column(content = content)
+    }
+}
+
 /** Small letter tile used as a leading avatar on vocabulary cards. */
 @Composable
 fun WordTile(word: String, modifier: Modifier = Modifier, size: Dp = 44.dp) {
+    val shape = remember(word) { ExpressiveShapes.byHash(word.hashCode()) }
+    var popped by remember(word) { mutableStateOf(false) }
+    LaunchedEffect(word) { popped = true }
+    val scale by animateFloatAsState(
+        targetValue = if (popped) 1f else 0.72f,
+        animationSpec = LingoMotion.spatialFast(),
+        label = "wordTileScale"
+    )
+    val rotation by animateFloatAsState(
+        targetValue = if (popped) 0f else -12f,
+        animationSpec = LingoMotion.spatial(),
+        label = "wordTileRotation"
+    )
     Surface(
-        modifier = modifier.size(size),
-        shape = RoundedCornerShape(size * 0.3f),
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                rotationZ = rotation
+            },
+        shape = shape,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
     ) {

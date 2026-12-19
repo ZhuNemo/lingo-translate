@@ -1,5 +1,6 @@
 package app.lingotranslate.core.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -103,6 +104,13 @@ data class AppSettings(
     val defaultTargetLanguage: Language = Language.ZH,
     val providerType: ProviderType = ProviderType.AUTO,
     val clipboardAutoRead: Boolean = false,
+    val onlineDictionaryEnabled: Boolean = true,
+    val webDavUrl: String = "",
+    val webDavUsername: String = "",
+    val webDavPassword: String = "",
+    val webDavAutoSync: Boolean = true,
+    val webDavLastSyncAt: Long = 0L,
+    val webDavLastStatus: String = "",
     val baiduAppId: String = "",
     val baiduSecretKey: String = "",
     val buildBaiduAppId: String = "",
@@ -114,6 +122,8 @@ data class AppSettings(
     val hasStoredBaiduConfig: Boolean get() = baiduAppId.isNotBlank() && baiduSecretKey.isNotBlank()
     val hasEffectiveBaiduConfig: Boolean get() = effectiveBaiduAppId.isNotBlank() && effectiveBaiduSecretKey.isNotBlank()
     val hasBuildBaiduConfig: Boolean get() = buildBaiduAppId.isNotBlank() && buildBaiduSecretKey.isNotBlank()
+    val hasWebDavConfig: Boolean get() = webDavUrl.isNotBlank()
+    val hasWebDavPassword: Boolean get() = webDavPassword.isNotBlank()
 
     companion object {
         const val DEFAULT_SEED: Long = 0xFF006A6A
@@ -130,6 +140,29 @@ data class ProviderOutput(
     val dictionaryEntry: DictionaryEntry? = null
 )
 
+/** One part-of-speech group with its different senses. */
+data class DictionarySenseGroup(
+    val partOfSpeech: String,
+    val definitions: List<String>
+)
+
+data class DictionaryExample(val english: String, val chinese: String)
+
+data class DictionaryWordForm(val name: String, val value: String)
+
+/** Rich online dictionary entry: phonetics, POS-grouped senses, examples and word forms. */
+data class DictionaryDetails(
+    val word: String,
+    val phoneticUk: String = "",
+    val phoneticUs: String = "",
+    val groups: List<DictionarySenseGroup> = emptyList(),
+    val examples: List<DictionaryExample> = emptyList(),
+    val forms: List<DictionaryWordForm> = emptyList(),
+    val source: String = "youdao"
+) {
+    val hasContent: Boolean get() = groups.isNotEmpty() || examples.isNotEmpty() || forms.isNotEmpty()
+}
+
 /** Final translation result returned to the UI. */
 data class TranslationOutcome(
     val translatedText: String,
@@ -141,6 +174,7 @@ data class TranslationOutcome(
     val isDemo: Boolean = false,
     val note: String? = null,
     val dictionaryEntry: DictionaryEntry? = null,
+    val dictionaryDetails: DictionaryDetails? = null,
     val fromCache: Boolean = false
 )
 
@@ -181,7 +215,17 @@ data class VocabularyEntry(
     val correctCount: Int = 0,
     val wrongCount: Int = 0,
     val lastReviewedAt: Long? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Last local modification; used by WebDAV merge. */
+    @ColumnInfo(defaultValue = "0")
+    val updatedAt: Long = 0L
+)
+
+/** Deletion marker so WebDAV sync can propagate removals and not resurrect old words. */
+@Entity(tableName = "sync_tombstones")
+data class SyncTombstone(
+    @PrimaryKey val word: String,
+    val deletedAt: Long
 )
 
 @Entity(tableName = "dictionary")

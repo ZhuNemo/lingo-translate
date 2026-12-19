@@ -1,392 +1,285 @@
 # LingoTranslate（灵译）
 
-面向中国学习、备考与教学场景的 Android 翻译与单词复习应用。使用 **Kotlin + Jetpack Compose + Material 3** 原生开发，离线词典与生词复习开箱即用；配置百度翻译开放平台密钥后可翻译长句与更多语言。
+面向中国学习、备考与教学场景的 Android 翻译与单词复习应用。**Kotlin + Jetpack Compose + Material 3 Expressive 风格**原生开发；离线词典与生词复习开箱即用，配置百度翻译开放平台密钥后可翻译长句与更多语言，在线单词翻译自动补充词性、多释义、例句与词形。
 
 - 应用名：**LingoTranslate**（中文显示“灵译”）
 - 包名 / namespace：`app.lingotranslate.dev`
-- 最低系统：Android 8.0（API 26）；targetSdk / compileSdk：35
-- 开源协议：**MIT**（见 [LICENSE](LICENSE)）
-- 参考项目与归属：[NOTICE.md](NOTICE.md)
+- 当前版本：**1.1.0**（versionCode 3）；最低 Android 8.0（API 26），targetSdk / compileSdk 35
+- 开源协议：**MIT**（见 [LICENSE](LICENSE)）；参考项目归属见 [NOTICE.md](NOTICE.md)
 - 技术选型决策：[docs/adr/0001-tech-stack.md](docs/adr/0001-tech-stack.md)
+- MD3 Expressive 设计说明：[docs/design/m3-expressive.md](docs/design/m3-expressive.md)
 
-> 本项目参考了开源项目 June 的 Material 3 设计语言与工程分层，但因其为 GPL-3.0，**未复制任何源码或资源**，全部界面与业务代码均为独立实现。详见 `NOTICE.md`。
+> 本项目参考了开源项目 June（GPL-3.0）的 Material 3 设计语言、设置页信息架构与工程分层；**未复制任何源码或资源**，全部界面和业务代码均为独立实现，并以 MIT 发布。
 
 ---
 
-## 功能清单
+## v1.1 更新摘要
 
-### 已实现的 MVP
-
-| 模块 | 功能 | 离线可用 | 需要 API Key / 联网 |
-| --- | --- | --- | --- |
-| 首页 | 问候与主视觉卡片、学习统计、每日一词（朗读/加入生词本）、考试词库入口、最近翻译、离线/未配置 API 提示 | ✅ | — |
-| 文本翻译 | 输入 / 粘贴 / 清空、5000 字计数、自动检测语言、8 种语言选择（另含自动检测）、交换语言、翻译、复制、分享、收藏、恢复到输入框 | 词典/短语/演示可用 | 长句与更多语言需百度翻译 |
-| 翻译结果 | Provider 徽章、回退/离线演示提示、缓存命中提示、双语对照、词典释义面板、课堂大字样式 | ✅（离线词典/演示） | 在线结果需联网 + Key |
-| 翻译历史 | Room 本地持久化、最近记录、全部历史 BottomSheet、仅看收藏、删除、清空、收藏 | ✅ | — |
-| 考试词库 | 内置 60 个高频词条，覆盖中考 / 高考 / 四级 / 六级 / 考研 / 雅思 / 托福；搜索、考试标签筛选、例句、加入生词本 | ✅ | — |
-| 生词本 | 添加 / 编辑 / 删除 / 搜索、考试标签与自定义标签、收藏、掌握度、复习统计、错词筛选、一键添加示例生词 | ✅ | — |
-| CSV 导出 | Storage Access Framework 选择保存位置；`Front,Back,Tags` 前三列兼容 Anki 默认字段，另含完整备份列；UTF-8 BOM | ✅ | — |
-| 复习 | 卡片复习（忘记 / 模糊 / 认识）、四选一选择测验、错词本、错词/掌握度统计、完成页与重来 | ✅ | — |
-| 语音 | 系统 TTS 朗读原文/译文/单词；系统语音识别输入（点击时申请麦克风权限） | 系统能力 | 不依赖 Google Play 服务 |
-| 剪贴板 | 一键粘贴；可选“进入翻译页时读取剪贴板”，只显示填入建议，不自动翻译、不上传 | ✅ | — |
-| 设置 | 主题模式、动态取色、6 套种子配色、AMOLED 纯黑、课堂大字、界面语言（跟随系统/简体中文/English）、默认语言、翻译服务、API 配置、剪贴板开关、缓存/历史/生词清理、关于/许可/隐私/致谢 | ✅ | — |
-| 自适应 | 手机底部 `NavigationBar`；宽度 ≥ 720dp 使用 `NavigationRail`；翻译页 ≥ 860dp 双栏对照 | ✅ | — |
-
-### 可选增强（本期未实现，保留扩展点）
-
-- 拍照 OCR 翻译：未声明 `CAMERA` 权限，不引入 Google Play Services；可在 `TranslationProvider` 之上增加 OCR → 文本 → 翻译流水线。
-- 文档翻译、屏幕翻译、离线神经模型翻译：见“后续扩展点”。
-
-### 离线能力边界（无 API Key 时）
-
-- **可用**：内置 60 词离线词典（英↔中单词查询，含音标/词性/释义/例句/考试标签）、20 组中英短语库、基于内置词库的“离线演示”逐词替换、历史/生词本/复习/导出。
-- **离线演示**不是机器翻译：长句只会替换已收录词并明确标注“离线演示”，不会伪装成通顺译文。
-- **不支持**：离线状态下日语、韩语、法语、德语、西班牙语、俄语与未收录长句；此时会给出可读提示，引导配置百度翻译 API 或换用中英内容。
+1. **导航精简**：底部导航由 5 个减为 **首页 / 学习** 两个；设置移至首页右上角；翻译历史收进翻译面板的二级入口。
+2. **首页合并翻译**：翻译成为首页主任务，保留每日一词与考试词库；移除首页“生词 / 已掌握 / 待巩固 / 翻译记录”统计与最近翻译列表。
+3. **学习页**：生词本与复习合并到“学习”，顶部胶囊分段切换；保留搜索、筛选、卡片详情、CSV 导出与复习卡片/测验/错词本。
+4. **在线富词典**：在线翻译单词/短语后，结果卡片展示音标、按词性分组的多个释义、词形变化与双语例句；可展开/收起长释义。
+5. **弱化来源提示**：在线单词翻译成功时不再显示“百度翻译 / 来自百度翻译”等徽章或说明；仅在离线演示、回退、错误时给出必要提示。
+6. **WebDAV 生词同步（可选）**：支持自定义 WebDAV 目录、测试连接、手动同步、启动自动同步；按更新时间双向合并，tombstone 传播删除；不配置或失败均不影响本地数据。
+7. **三级设置 + MD3 Expressive**：设置改为 Root → 分类 → 详情三级页面；引入 Cookie / Clover / Sunny / Arch 等形状库、浮动胶囊底部导航、弹簧过渡与形状/按压缩放动效。
 
 ---
 
 ## 截图占位
 
-> 仓库暂未附真机截图，以下位置用于后续补充（建议宽度 360dp，浅色/深色各一组）。
+| 首页（翻译 + 富词典） | 学习（生词本 / 复习） | 设置三级页 / WebDAV |
+| --- | --- | --- |
+| _待补充_ `docs/screenshots/home-light.png` | _待补充_ `docs/screenshots/study-vocab-light.png` | _待补充_ `docs/screenshots/settings-root-light.png` |
+| _待补充_ `docs/screenshots/home-dark.png` | _待补充_ `docs/screenshots/study-review-light.png` | _待补充_ `docs/screenshots/settings-webdav-light.png` |
 
-| 首页 | 翻译（结果 + 词典） | 生词本 | 复习（卡片 / 测验） | 设置 |
-| --- | --- | --- | --- | --- |
-| _待补充_ `docs/screenshots/home-light.png` | _待补充_ `docs/screenshots/translate-light.png` | _待补充_ `docs/screenshots/vocabulary-light.png` | _待补充_ `docs/screenshots/review-light.png` | _待补充_ `docs/screenshots/settings-light.png` |
+说明见 [docs/screenshots/README.md](docs/screenshots/README.md)。
 
 ---
 
-## 参考项目复用清单
+## 功能清单
 
-扫描对象：`June/`（[DenserMeerkat/June](https://github.com/DenserMeerkat/June) v2.4.0，GPL-3.0）。
+| 模块 | 功能 | 离线可用 | 需要联网 / Key |
+| --- | --- | --- | --- |
+| 首页 | 翻译主面板（输入 / 粘贴 / 清空 / 字数 / 自动检测 / 8 种语言 / 交换 / 收藏 / 复制 / 分享 / 朗读 / 语音输入）、每日一词、考试词库入口、右上角设置、离线提示 | 词典/短语/演示可用 | 长句与更多语言需百度 Key |
+| 在线富结果 | 音标（英/美）、词性分组释义、展开全部释义、双语例句、词形变化；基础翻译 + 在线词典增强 | 本地词典释义 | 富词典为有道公开接口，无需 Key，但需联网且开关开启 |
+| 翻译历史 | 二级全屏页：仅收藏筛选、删除、清空、点击回填首页；不再占据首页版面 | ✅ | — |
+| 考试词库 | 内置 60 个高频词条，覆盖中考 / 高考 / 四级 / 六级 / 考研 / 雅思 / 托福；搜索、标签筛选、例句、加入生词本 | ✅ | — |
+| 生词本 | 增删改查、搜索、掌握度筛选、收藏/错词/已掌握、考试与自定义标签、CSV 导出（Anki 兼容前三列 `Front,Back,Tags`，UTF-8 BOM） | ✅ | — |
+| WebDAV 同步 | 自定义目录 URL / 用户名 / 应用密码、测试连接、立即同步、启动自动同步、状态与上次同步时间；按词条更新时间合并，删除用 tombstone 传播 | 本地存储始终可用 | 可选，自备 WebDAV 服务 |
+| 复习 | 卡片复习（忘记 / 模糊 / 认识）、四选一测验、错词本、掌握度与错题统计、完成页与重来、一键示例生词 | ✅ | — |
+| 语音与输入 | 系统 TTS 朗读原文/译文/单词；系统语音识别（按需申请 `RECORD_AUDIO`，失败友好提示）；剪贴板一键粘贴与可选填入建议 | 系统能力 | 不依赖 GMS |
+| 设置（三级） | Root：外观 / 翻译与语言 / 数据与同步 / 关于；二级分类页；三级详情页（主题与配色、文字与课堂、语言、翻译服务与 API、输入与剪贴板、WebDAV、许可/隐私/致谢） | ✅ | API / WebDAV 配置为可选 |
+| 外观与动效 | 深浅色/跟随系统、Android 12+ 动态取色、6 套种子配色、AMOLED 纯黑、课堂大字模式；Cookie/Clover/Sunny/Arch 形状、弹簧过渡、浮动胶囊底部导航、宽屏 NavigationRail | ✅ | — |
 
-| June 的设计 / 结构 | 本项目对应实现 | 说明 |
-| --- | --- | --- |
-| `app` + `core` 多模块；ViewModel + StateFlow + Koin + Room + DataStore | `:app` + `:core`，相同分层与状态管理 | 独立代码 |
-| 大圆角卡片（28dp）、`surfaceContainerLow` 容器层级、胶囊标签 | `LingoTheme` Shapes、`SettingSection`、`PillTag`、`IconBadge` | 独立实现 |
-| 动态取色（Android 12+ `system_accent`）+ 种子配色 + 深浅色/跟随系统 + AMOLED | `LingoTheme.kt`：`dynamicLight/DarkColorScheme` + 6 套手工调校配色 + 纯黑覆盖 | 独立实现 |
-| 顶栏 `FilledIconButton` 动作按钮、居中/大标题 | `LingoIconButton` + 各页 `CenterAlignedTopAppBar` | 独立实现 |
-| 设置页分组列表 + 分类标题 + 关于页 | `SettingSection` / `SettingRow` / `SettingSwitchRow` + 三大 BottomSheet（许可/隐私/致谢） | 独立实现，无 June 源码 |
-| 底部导航 + 展开态自适应 | `NavigationBar`（手机）/ `NavigationRail`（≥ 720dp） | 独立实现 |
-| 应用内语言切换 + `strings.xml` 多语言 | 默认中文 + `values-en`，`AppCompatDelegate.setApplicationLocales` | 独立实现 |
+### 离线能力边界
 
-未使用 June 的 Google Fonts 加载、地图、媒体、同步等模块；本项目坚持系统字体、国内优先、权限最小化。
+- 无 API Key 时可用：60 词内置词典、20 组中英短语、逐词“离线演示”翻译（明确标注）、历史、生词本、复习、CSV、每日一词与考试词库。
+- **在线词典增强**仅适用于单词/最短语（≤3 个词、≤32 字符），长句不会发送到词典接口；不依赖百度 Key，但如果百度翻译未配置/在线失败，则主翻译仍走离线，不会触发增强。
+- 日语、韩语、法语、德语、西班牙语、俄语在线需要百度翻译；离线仅支持中英。
+
+---
+
+## 参考项目复用清单（June，GPL-3.0）
+
+扫描对象：`June/`（https://github.com/DenserMeerkat/June ，v2.4.0，GPL-3.0，仅本地参考、已被 `.gitignore` 忽略）。
+
+| June 的设计 / 结构 | LingoTranslate 实现 |
+| --- | --- |
+| `app` + `core` 多模块；ViewModel + StateFlow + Koin + Room + DataStore | 相同分层与依赖注入；`CoreModuleTest` 解析真实依赖图防回归 |
+| 大圆角卡片、`surfaceContainerLow` 容器层级、胶囊标签 | `ExpressiveShapes.card()`、`SettingSection`、`PillTag`、`IconBadge` |
+| 动态取色 + 种子配色 + 深浅色/跟随系统 + AMOLED | `LingoTheme.kt`：Android 12+ 动态取色、6 套配色、纯黑覆盖 |
+| 顶栏 `FilledIconButton`、居中标题 | `LingoIconButton` + `CenterAlignedTopAppBar` |
+| 分组设置页、关于页与多语言设置 | 三级设置页面；默认中文 + `values-en`，`AppCompatDelegate.setApplicationLocales` |
+| 底部导航 + 展开态自适应（June 为悬浮胶囊底栏） | 手机：浮动胶囊 + 弹簧展开选中 Pill；≥720dp：NavigationRail |
+| 设计语言（Material 3 Expressive） | 自研 `ExpressiveShapes.kt` / `LingoMotion`：Cookie、Clover、Sunny、Flower、Arch 与弹簧物理；说明见 `docs/design/m3-expressive.md` |
+
+GPL 边界：未复制 June 任何 Kotlin/XML/资源/字体文件；建议、参考其公开可观察的设计模式后独立编写。
 
 ---
 
 ## 技术栈与架构
 
-- **语言 / UI**：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Material 3、Navigation 非依赖式状态导航、自适应布局。
-- **状态与 DI**：ViewModel + StateFlow + Channel 事件；Koin 4.0.0。
-- **本地存储**：Room 2.6.1（history / vocabulary / dictionary 三张表）、DataStore Preferences（设置与 API 配置）。
-- **网络**：OkHttp 4.12.0；百度翻译开放平台；kotlinx.serialization 1.7.3 解析 JSON。
-- **构建**：Gradle 8.9（Wrapper）、AGP 8.7.3、KSP 2.0.21-1.0.28、JDK 17 字节码目标。
-- **测试**：JUnit 4 + kotlinx-coroutines-test + MockWebServer。
+- Kotlin 2.0.21、Jetpack Compose BOM 2024.12.01（Material 3 1.3.1）、Koin 4.0.0、Room 2.6.1（v2 schema）、DataStore 1.1.1、OkHttp 4.12.0、kotlinx.serialization 1.7.3。
+- Gradle 8.9、AGP 8.7.3、KSP 2.0.21-1.0.28；JDK 17 字节码目标（本机用 Android Studio JBR 21 验证）。
 
 ```text
-app/                                  # UI 层（applicationId = app.lingotranslate.dev）
-  src/main/java/app/lingotranslate/dev/
-    LingoApplication.kt / MainActivity.kt / di/AppModule.kt
-    ui/theme/LingoTheme.kt            # 配色、字体缩放、Shapes、动态取色、AMOLED
-    ui/components/                    # 通用 M3 组件、BottomSheet、Dialog、HistoryCard
-    ui/viewmodel/                     # App / Home / Translate / Vocabulary / Dictionary / Review / Settings
-    ui/screens/                       # LingoApp、Home、Translate、Vocabulary、Review、Dictionary、Settings
-    util/                             # TTS、网络状态、Intent 帮助函数、本地化标签
-  src/main/res/                       # 中文默认 + values-en、主题、自适应图标、locales_config
-core/                                 # 领域与数据层（namespace = app.lingotranslate.core）
-  src/main/java/app/lingotranslate/core/
-    model/Models.kt                   # Room 实体、枚举、AppSettings、TranslationOutcome
-    dictionary/SeedData.kt            # 60 个词条、20 组短语、8 个示例生词
-    local/LingoDatabase.kt            # Room DAO / Database / TypeConverter
-    provider/                         # TranslationProvider、Offline、Baidu、Engine、Cache
-    repository/                       # Translation / Learning / Settings
-    util/                             # LanguageDetector、CsvExporter
-    di/CoreModule.kt
-  src/test/...                        # 43 个单元测试
-docs/adr/0001-tech-stack.md           # 阶段 0 技术选型 ADR
-.github/workflows/android-release.yml # 云端打包
-NOTICE.md / LICENSE / README.md
+app/src/main/java/app/lingotranslate/dev/
+  ui/theme/          LingoTheme.kt, ExpressiveShapes.kt（形状库 + LingoMotion 弹簧）
+  ui/components/     LingoComponents.kt（含 SpringCard、WordTile、IconBadge）、LingoBottomSheet、ConfirmDialog、HistoryCard
+  ui/viewmodel/      AppViewModel（启动同步）、Home、Translate、Vocabulary、Dictionary、Review、Settings（WebDAV）
+  ui/screens/        LingoApp（2 Tab + 浮层路由 + 胶囊底栏）、HomeScreen、TranslateScreen（TranslatorWorkspace 富词典）、
+                     StudyScreen、VocabularyScreen（VocabularyPane）、ReviewScreen（ReviewPane）、HistoryScreen、
+                     SettingsScreen（三级导航 + API/语言弹层）、WebDavPage、DictionaryScreen
+  util/              TtsController、NetworkStatus、Intents、Labels
+core/src/main/java/app/lingotranslate/core/
+  model/Models.kt    Room 实体、DictionaryDetails/SenseGroup/Example/WordForm、AppSettings、SyncTombstone
+  provider/          TranslationProvider、OfflineDictionaryProvider、BaiduTranslationProvider、YoudaoDictionaryEnricher、TranslationEngine、TranslationCache
+  repository/        TranslationRepository、LearningRepository、SettingsRepository、WebDavSyncRepository
+  local/             LingoDatabase（v2：vocabulary.updatedAt + sync_tombstones + MIGRATION_1_2）
+  dictionary/SeedData.kt、util/LanguageDetector.kt、CsvExporter.kt、di/CoreModule.kt
+core/src/test/...    9 个测试类 / 59 个用例
+docs/adr、docs/design、docs/screenshots
+.github/workflows/android-release.yml
 ```
 
-### Provider 抽象与回退
+### 翻译与富词典管线
 
 ```text
-UI → TranslateViewModel → TranslationRepository → TranslationEngine
-                                                   ├─ BaiduTranslationProvider（已配置 Key 且选中/自动）
-                                                   │     └─ 超时/网络/HTTP/错误码 → 转为可读异常
-                                                   ├─ OfflineDictionaryProvider（词典 / 短语 / 离线演示）
-                                                   └─ TranslationCache（LRU 120 条，TTL 10 分钟，仅内存）
+输入 → TranslationEngine（8s 超时、网络/5xx 重试 1 次、LRU 缓存）
+  ├─ 百度翻译开放平台（AUTO/BAIDU 且已配置 Key）成功
+  │     └─ 单词/短语 + onlineDictionaryEnabled → YoudaoDictionaryEnricher（6–8s，无重试）
+  │           └─ 失败/无数据：忽略，结果仍成功，仅展示本地词典面板
+  ├─ 在线失败 → 自动回退 OfflineDictionaryProvider（并展示回退原因）
+  └─ 离线词典 / 短语库 / 逐词“离线演示”（isDemo 明确标注）
 ```
 
-- 默认超时 8 秒（connect / read / write / call）；网络错误、HTTP 429/5xx 自动重试 1 次，再失败回退离线。
-- `AUTO`：有有效百度配置时优先百度，失败自动回退离线；无配置直接离线。`BAIDU`：未配置 Key 时标记 `isFallback` 并回退；失败同样回退。`OFFLINE`：不发任何网络请求。
-- API 配置变化或清理缓存时清空翻译缓存，避免旧 Provider 结果串用。
-- 日志脱敏：不启用 OkHttp 日志拦截器；异常消息不回显密钥、签名或原文；Koin 日志在 release 下关闭。
-- 扩展新 Provider：实现 `TranslationProvider`（`id` / `isAvailable()` / `translate()`），在 `CoreModule` 与 `TranslationEngine` 中接入即可。
+- 富词典数据源：`https://dict.youdao.com/jsonapi?q=...`（有道词典公开网页接口，无需 Key，国内直连；非官方 SLA 接口，可能变动）。英语词解析 `ec.word`（`ukphone/usphone`、`trs` 词性释义、`wfs` 词形），中文词解析 `ce/newhh`（英汉释义 + 现代汉语词典释义与拼音），例句取 `blng_sents_part` 前 4 条。每个词性最多保留 24 条释义，UI 默认每词性显示 4 条，可展开全部。
+- 缓存 key 包含 `enrichOnline` 开关；设置中关闭“在线词典增强”后只保留基础翻译结果。
 
 ---
 
-## 快速开始（本地构建）
+## 快速开始 / 构建命令
 
-### 环境要求
-
-- JDK 17 或更高（本机使用 Android Studio 自带 JBR 21 验证；CI 使用 Temurin 17）。
-- Android SDK：Platform **Android 35**、Build-Tools **36.0.0**（在 `app/build.gradle.kts` 与 `core/build.gradle.kts` 中显式指定 `buildToolsVersion = "36.0.0"`）。
-- 无需安装 Flutter、Node、Google Play Services。
-
-### 配置 SDK 路径
-
-在仓库根目录创建 `local.properties`（已被 `.gitignore` 忽略）：
+环境：JDK 17+、Android SDK Platform 35、Build-Tools 36.0.0；无需 Flutter/Node。
 
 ```properties
-# Windows 示例
+# local.properties（已被 .gitignore 忽略）
 sdk.dir=D\:\\AndroidSDK
-# macOS / Linux 示例
-# sdk.dir=/Users/you/Library/Android/sdk
+# 可选：构建期注入百度翻译密钥（不要提交）
+# BAIDU_APP_ID=your-app-id
+# BAIDU_SECRET_KEY=your-secret-key
 ```
 
-### 常用命令
-
 ```bash
-# 查看 Wrapper 与 JDK（如未设置 JAVA_HOME，可指向 Android Studio 自带 JBR）
-export JAVA_HOME="/path/to/jdk-17"        # Windows Git Bash 示例：D:/Android studio/jbr
+export JAVA_HOME="D:/Android studio/jbr"   # 按本机 JDK 路径调整（Windows Git Bash 示例）
 
-# 单元测试（43 个用例）
-./gradlew :core:testDebugUnitTest
-
-# 静态检查（Android Lint）
-./gradlew lintDebug
-
-# Debug APK
-./gradlew assembleDebug
-
-# Release APK（未配置签名时自动使用 debug 签名，应用内会标注“非生产签名”）
-./gradlew assembleRelease
+./gradlew :core:testDebugUnitTest          # 59 个单元测试
+./gradlew lintDebug                        # Android Lint
+./gradlew assembleDebug                    # Debug APK
+./gradlew assembleRelease                  # 未配置签名时回退 debug 签名（非生产签名）
 # 产物：app/build/outputs/apk/release/app-release.apk
 ```
 
-Windows 下可使用 `gradlew.bat` 执行相同任务。若本机未配置 `JAVA_HOME`，Android Studio 打开项目后会自动使用内置 JDK。
+### 国内镜像
+
+- Gradle 发行版：本机官方源下载缓慢时，可用腾讯云镜像 `https://mirrors.cloud.tencent.com/gradle/gradle-8.9-bin.zip`（仓库 Wrapper 保持官方 URL，CI 可用）。
+- Maven：可在 `~/.gradle/init.d/mirrors.gradle` 指向阿里云 `google/public/gradle-plugin` 仓库；依赖仍全部来自 Google Maven / Maven Central，无 GMS 运行依赖。
+- 本项目不涉及 `PUB_HOSTED_URL` / `FLUTTER_STORAGE_BASE_URL`（未采用 Flutter，见 ADR）。
 
 ---
 
-## 国内访问速度优先与镜像配置
+## API 配置说明
 
-本项目不使用 Google Fonts、Firebase、Google Play Services、Google Maps、Crashlytics 或默认 Google 翻译 API；字体全部使用系统默认字体，界面默认中文，运行期仅可选访问国内可直连的百度翻译开放平台。
+### 1. 百度翻译开放平台（在线翻译长句/多语言）
 
-### Gradle 发行版镜像
+1. 在 [百度翻译开放平台](https://fanyi-api.baidu.com/) 申请“通用文本翻译”App ID 与 Secret Key。
+2. **应用内**：`首页 → 右上角设置 → 翻译与语言 → 翻译服务 → 百度翻译 API`，输入并保存；密钥仅保存在本机 DataStore（界面脱敏）、不写日志，配置变更自动清缓存。
+3. **构建期可选**：`local.properties` 或环境变量 `BAIDU_APP_ID` / `BAIDU_SECRET_KEY` 注入 `BuildConfig`；会打包进 APK，可被提取，建议仅个人自用。正式多用户产品应使用自有后端代理。
+4. 端点 `https://fanyi-api.baidu.com/api/trans/vip/translate`，MD5 签名；默认 8 秒超时、网络/429/5xx 重试 1 次；错误码映射中文；失败回退离线。
 
-Gradle Wrapper 默认使用官方地址。国内网络下载缓慢时，可临时把 `gradle/wrapper/gradle-wrapper.properties` 中的 `distributionUrl` 替换为腾讯云镜像（本仓库在本地验证时使用的即该镜像的同一 Gradle 8.9 包）：
+### 2. 在线词典增强（有道公开接口，无需 Key）
 
-```properties
-distributionUrl=https\://mirrors.cloud.tencent.com/gradle/gradle-8.9-bin.zip
-```
-
-### Maven / Google Maven 镜像（可选）
-
-在 `~/.gradle/init.d/mirrors.gradle` 中添加（只影响本机，不改仓库）：
-
-```groovy
-def mirrorUrls = [
-    'https://maven.aliyun.com/repository/google',
-    'https://maven.aliyun.com/repository/public',
-    'https://maven.aliyun.com/repository/gradle-plugin'
-]
-settingsEvaluated { settings ->
-    settings.pluginManagement.repositories {
-        mirrorUrls.each { url -> maven { setUrl(url) } }
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
-    settings.dependencyResolutionManagement.repositories {
-        mirrorUrls.each { url -> maven { setUrl(url) } }
-        google()
-        mavenCentral()
-    }
-}
-```
-
-> 说明：本项目为 Kotlin + Compose 技术栈，不涉及 `PUB_HOSTED_URL` / `FLUTTER_STORAGE_BASE_URL`（Flutter 未采用，见 ADR）。镜像不可用时移除该 init 脚本即可回退官方源。
+- 开关：`设置 → 翻译与语言 → 翻译服务` 页面内的“在线词典增强”（默认开启）。
+- 触发条件：主翻译由百度在线完成 + 输入为单词/短语 + 开关开启；请求 `https://dict.youdao.com/jsonapi?q=<word>`。
+- 隐私：仅发送单词/短语，长句不发送；失败静默回退本地词典，不影响主译文；可在设置关闭。
+- 来源提示：**在线成功结果不显示“百度翻译 / 有道词典”等徽章或“来自……”说明**；仅在离线演示、回退原因、错误信息中展示必要提示。
 
 ---
 
-## API 配置说明（百度翻译开放平台）
+## WebDAV 生词同步（可选）
 
-在线翻译为**可选能力**，默认不携带任何密钥。
+路径：`首页右上角设置 → 数据与同步 → WebDAV 同步`。
 
-### 1. 申请密钥
+1. 在坚果云 / Nextcloud / 自建 WebDAV 中准备一个目录并获取应用专用密码。
+2. 填写目录地址（如 `https://dav.jianguoyun.com/dav/我的坚果云/灵译`；若目录不存在会在同步时尝试 `MKCOL` 创建，也可填以 `.json` 结尾的完整文件地址）、用户名、应用密码；点 **测试连接**（`PROPFIND`）→ **保存配置** 或直接 **立即同步**。
+3. 默认开启“启动时自动同步”：应用下次启动在后台执行一次同步；状态区显示上次同步时间、计数与失败原因。
+4. 远端文件：目录下 `lingo-vocabulary.json`，格式 `{"version":1,"updatedAt":…,"entries":[…],"tombstones":[…]}`。
 
-1. 打开 [百度翻译开放平台](https://fanyi-api.baidu.com/)，注册并完成开发者认证。
-2. 开通“通用文本翻译”服务，获取 **App ID** 与 **Secret Key**（注意区分“开发者密钥”）。
-3. 百度控制台如配置了 IP 白名单，手机出口 IP 会变化，建议先不限制或按需调整。
+**合并规则（本地优先）**
 
-### 2. 在应用内配置（推荐）
+- 以 `word.lowercase()` 为键；同词比较 `max(updatedAt, createdAt)`，较新的一方胜出（全场字段含收藏、掌握度、复习统计、标签）。
+- 删除通过 `sync_tombstones` 传播：若删除时间 ≥ 词条更新时间则保持删除；若另一端更新了词条则保留词条并丢弃旧 tombstone。
+- 先拉取远端并合并，再 `PUT` 合并后的快照，成功后应用到本地 Room；网络/解析/权限失败不会修改本地数据。
+- 每次增删改、收藏、评分、测验都会刷新 `updatedAt`；清空生词本会为全部词条写入 tombstone。
+- 安全：Basic Auth 使用 UTF-8；密码仅存本机应用私有 DataStore 并只发送到所配置的 WebDAV 服务器，不写日志。建议 HTTPS 与应用专用密码；`http://` 仅为兼容自建局域网服务保留。
 
-`设置 → 翻译与语言 → 百度翻译 API 配置`：
+---
 
-- 输入 App ID 与 Secret Key，点击“保存配置”。密钥仅保存在应用私有 DataStore 中，界面脱敏显示，不写日志。
-- 保存后自动清理翻译缓存；可随时“清除本地配置”。
-- 选择“自动”或“百度翻译（国内版）”后生效；选择“仅离线词典”时不会发起网络请求。
+## GitHub Actions 云端打包与正式签名
 
-### 3. 构建期注入（可选，供个人/CI 构建）
+工作流：`.github/workflows/android-release.yml`；触发：推送 `v*` tag 或 `workflow_dispatch`。
 
-在**未提交**的 `local.properties` 中写入，或在执行 Gradle 前设置同名环境变量：
+- `ubuntu-latest` + Temurin JDK 17 + `gradle/actions/setup-gradle@v4` + `android-actions/setup-android@v3`，安装 `platforms;android-35` 与 `build-tools;36.0.0`。
+- 执行 `./gradlew lintDebug testDebugUnitTest assembleRelease --stacktrace --no-daemon`；复制 `dist/app-release.apk` 与 `SIGNING_INFO.txt`；上传 artifact `LingoTranslate-APK-<ref>`；tag 时创建 GitHub Release。
 
-```properties
-BAIDU_APP_ID=your-app-id
-BAIDU_SECRET_KEY=your-secret-key
-```
+### 正式签名 Secrets（已在仓库 Secrets 配置）
 
-- `core/build.gradle.kts` 读取 `local.properties` 或环境变量并写入 `BuildConfig`，仓库内不包含真实值。
-- 构建期密钥会被打包进 APK，可被逆向提取；仅建议个人自用或受控分发。正式多用户产品应改用自有后端代理。
-- 本地配置优先于构建期配置；清除本地配置后回退到构建期配置（如存在）。
-
-### 4. 网络行为
-
-| 项目 | 值 |
+| Secret | 说明 |
 | --- | --- |
-| 端点 | `POST https://fanyi-api.baidu.com/api/trans/vip/translate` |
-| 签名 | `MD5(appId + q + salt + secretKey)` 小写十六进制 |
-| 超时 | 8 秒（connect/read/write/call 各自） |
-| 重试 | 网络异常、HTTP 429/5xx 最多重试 1 次，之后回退离线 |
-| 缓存 | 内存 LRU 120 条，TTL 10 分钟；设置页或配置变更时清空 |
-| 回退 | 在线不可用/错误/未配置时自动使用离线词典，并在结果卡片展示原因 |
-| 常见错误 | 52003 App ID 无效、54001 签名错误、54003 频率受限、54004 余额不足、58000 IP 白名单等已映射为中文提示 |
-
----
-
-## GitHub Actions 云端打包 APK
-
-工作流：`.github/workflows/android-release.yml`
-
-- **触发**：推送 `v*` tag（如 `v1.0.0`）或手动 `workflow_dispatch`。
-- **环境**：`ubuntu-latest`、Temurin JDK 17、`gradle/actions/setup-gradle@v4`、`android-actions/setup-android@v3`，安装 `platforms;android-35` 与 `build-tools;36.0.0`。
-- **步骤**：准备签名 → `./gradlew lintDebug testDebugUnitTest assembleRelease` → 收集 `dist/app-release.apk` → 上传 artifact → tag 时创建 GitHub Release。
-- **Artifact**：`LingoTranslate-APK-<ref>`，包含 `app-release.apk` 与 `SIGNING_INFO.txt`，保留 30 天。
-
-### 配置正式签名（GitHub Secrets）
-
-在仓库 `Settings → Secrets and variables → Actions` 添加：
-
-| Secret | 含义 |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | keystore 文件的 Base64（单行）：`base64 -w0 release.keystore`（Windows PowerShell：`[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore"))`） |
+| `ANDROID_KEYSTORE_BASE64` | keystore 文件 Base64（单行） |
 | `KEYSTORE_PASSWORD` | keystore 密码 |
 | `KEY_ALIAS` | 签名 alias |
-| `KEY_PASSWORD` | 该 alias 的密钥密码 |
+| `KEY_PASSWORD` | alias 密钥密码 |
 
-- 工作流把 keystore 解码到 `$RUNNER_TEMP/release.keystore`，通过环境变量 `RELEASE_STORE_FILE` 等传给 Gradle，**不写入仓库**。
-- 若设置了 `ANDROID_KEYSTORE_BASE64` 但缺少其余三项，构建会直接失败并给出错误，避免误用 debug 签名冒充正式包。
+工作流把 keystore 解码到 `$RUNNER_TEMP/release.keystore`，通过 `RELEASE_STORE_FILE` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD` 注入 Gradle，不写入仓库；若只设置了部分 Secrets 会直接失败，不会静默降级。四项齐全时 `BuildConfig.IS_RELEASE_SIGNED=true`，应用内“关于”显示“正式发布签名”；未配置任何 Secrets 时回退 debug 签名并输出 `::warning::`、Step Summary 与 `SIGNING_INFO.txt` 标注“非生产签名”。
 
-### 本地正式签名（可选）
+本地对应方式：仓库根目录被忽略的 `keystore.properties`（`storeFile` / `storePassword` / `keyAlias` / `keyPassword`），或设置上述 `RELEASE_*` 环境变量。
 
-除 GitHub Secrets 外，本地构建也可在仓库根目录创建被 `.gitignore` 忽略的 `keystore.properties`：
-
-```properties
-storeFile=release.keystore
-storePassword=你的 keystore 密码
-keyAlias=你的 alias
-keyPassword=你的密钥密码
-```
-
-或设置环境变量 `RELEASE_STORE_FILE`（绝对路径）/ `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD`。缺少任一项时自动回退 debug 签名，应用内仍显示“非生产签名”。**切勿提交 keystore 或 `keystore.properties`。**
-
-### 未配置签名时
-
-- 自动回退为 **debug 签名** 构建 `app-release.apk`，仍会上传 artifact。
-- 工作流输出 `::warning::`、Step Summary 与 `SIGNING_INFO.txt` 明确标注“非生产签名”；Release 说明（tag 触发时）同样标注。
-- 应用内 `设置 → 关于` 通过 `BuildConfig.IS_RELEASE_SIGNED` 显示“非生产签名（debug 签名）”或“正式发布签名”。
-
-### 本地模拟 CI 步骤
+发布示例：
 
 ```bash
-./gradlew lintDebug testDebugUnitTest assembleRelease --stacktrace
-```
-
-发布标签示例：
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
+# 确认 GitHub Secrets 已配置后
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 ---
 
 ## 权限与隐私
 
-| 权限 | 类型 | 用途 |
-| --- | --- | --- |
-| `INTERNET` | 必需 | 仅用于可选的百度翻译请求 |
-| `ACCESS_NETWORK_STATE` | 普通权限 | 首页离线/在线提示 |
-| `RECORD_AUDIO` | 运行时按需 | 仅点击“语音输入”时申请，用于系统语音识别；拒绝后不阻塞其他功能 |
+| 权限 | 用途 |
+| --- | --- |
+| `INTERNET` | 可选百度翻译、在线词典增强、可选 WebDAV 同步 |
+| `ACCESS_NETWORK_STATE` | 首页离线/在线提示 |
+| `RECORD_AUDIO`（运行时按需） | 仅点击语音输入时申请，用于系统语音识别；拒绝不阻塞其他功能 |
 
-- 未声明 `CAMERA`（未实现 OCR）、位置、通讯录、存储等权限。CSV 导出使用系统文件选择器（SAF），无需存储权限。
-- 不接入广告、统计、崩溃分析、账号或云同步 SDK；`allowBackup=false`、`usesCleartextTraffic=false`。
-- 翻译历史、生词本、设置仅保存在本机；卸载或清空应用数据即删除。
-- 剪贴板：一键“粘贴”由用户主动触发；可选“进入翻译页时读取剪贴板”默认关闭，开启后只在页面恢复时读取一次并显示“填入”建议，不自动翻译、不上传。
-- 语音输入通过系统 `RecognizerIntent` 完成，语音识别由设备上的系统语音服务处理；不同厂商 ROM 可能未预装或限制该服务，失败时会提示改用键盘/剪贴板。
-
-更多说明见应用内 `设置 → 关于 → 隐私说明`。
+- 无 `CAMERA`（未实现 OCR）、位置、通讯录、存储权限；CSV 导出走系统文件选择器（SAF）。
+- 无广告/统计/崩溃分析/账号 SDK；`allowBackup=false`、`usesCleartextTraffic=false`。
+- 数据去向：翻译历史与生词本保存在本机 Room；启用百度翻译才向百度发送待翻译文本；启用在线词典增强才向 `dict.youdao.com` 发送单词/短语；配置 WebDAV 才向用户指定服务器发送生词 JSON；均可在设置关闭/清除。
+- 剪贴板默认仅点击“粘贴”读取；可选“进入首页时读取剪贴板”默认关闭，只显示填入建议，不自动翻译、不上传。
+- 隐私说明全文见 `设置 → 关于灵译 → 隐私说明`。
 
 ---
 
-## 测试覆盖
+## 测试覆盖（59 个用例）
 
-`core/src/test/java/app/lingotranslate/core/`：
-
-- `LanguageDetectorTest`：中/英/日/韩/俄/法/德/西检测与符号回退。
-- `TranslationEngineTest`：无 Key 离线、在线成功、在线失败回退离线并缓存、显式百度无 Key 降级、离线未收录异常、自动检测 + 短语库、离线演示标记、在线检测语言保留、同语言/空输入校验、缓存 TTL 与 LRU 淘汰。
-- `BaiduTranslationProviderTest`（MockWebServer）：签名与表单字段、语言码映射、无凭据快速失败、错误码映射且不泄漏密钥、数字错误码、5xx 重试、畸形响应。
-- `LearningRepositoryTest`：词典种子、生词增删改查、重复/非法校验、标签规范化、示例生词幂等、复习评分与测验统计、中英反查、从词库加入。
-- `TranslationRepositoryTest`：历史落库、历史上限裁剪、收藏/删除/清空、缓存计数与清理。
-- `CsvExporterTest`：Anki 兼容列、逗号/引号/换行转义、标签空格规则、BOM。
-
----
-
-## 已知限制
-
-- 离线词典目前为 60 个高频示例词，覆盖常见备考标签，但不足以替代完整离线词库；长句离线“演示翻译”仅逐词替换并会明确标注。
-- 离线模式不支持中英以外的语言方向；未配置 API Key 时只能使用内置词典、短语与演示。
-- 百度翻译的 `q` 单次长度、QPS、免费额度受百度开放平台账户策略限制；本项目未实现多段拆分与批量合并。
-- 语音识别依赖设备系统服务（非 Google 联网识别），部分国内 ROM 可能不支持或无中文识别包；已做失败降级提示。
-- 系统 TTS 需设备安装 TTS 引擎与对应语言语音包；缺失时提示错误。
-- 拍照 OCR、文档翻译、屏幕翻译、离线模型翻译尚未实现（仅预留扩展方向）。
-- 界面文案支持简体中文与英文；错误信息目前以中文为主（离线引擎提示为中文）。
-- 未提供 iOS / Web / 桌面端（非硬需求，ADR 已锁定 Android 原生栈）。
-- 仓库暂未包含真机截图（README 已留截图占位）。
+- `LanguageDetectorTest`（7）：中/英/日/韩/俄/法/德/西检测与回退。
+- `TranslationEngineTest`（15）：离线/在线/回退/缓存/错误、单词富词典增强、关闭增强、长句跳过增强、增强失败不影响主翻译。
+- `BaiduTranslationProviderTest`（8，MockWebServer）：签名表单、语言码、错误码、重试、无凭据快速失败、畸形 JSON。
+- `YoudaoDictionaryEnricherTest`（4，MockWebServer）：英文 `ec` 词性/多释义/例句/词形；中文 `ce+newhh`；HTTP/畸形响应返回 null；空输入不请求。
+- `LearningRepositoryTest`（10）：生词 CRUD、标签规范化、示例生词幂等、评分/测验统计、`updatedAt` 与 tombstone、词典反查。
+- `TranslationRepositoryTest`（3）：历史落库/裁剪、收藏删除清空、缓存清理。
+- `CsvExporterTest`（4）：Anki 列、转义、标签规则、BOM。
+- `WebDavSyncRepositoryTest`（7，MockWebServer）：合并规则、tombstone、远端拉取+上传+本地落库、缺失目录 MKCOL、非法远端 JSON 中止、401/404 映射、非法 URL 拒绝。
+- `CoreModuleTest`（1）：真实 Koin `coreModule` + 内存 DAO 解析翻译/学习/增强/WebDAV 依赖图。
 
 ---
 
-## 后续扩展点
+## 本地验证记录（2026-12-19，v1.1.0）
 
-1. **OCR 拍照翻译**：新增 `OcrEngine` 接口（国内 OCR SDK 或本地模型），在 Translate 输入卡片增加拍照入口，按需申请 `CAMERA`，失败回退手动输入。
-2. **更多在线 Provider**：实现 `TranslationProvider` 接入腾讯云 / 阿里云 / 火山 / 有道，与百度结果做自动择优与熔断；设置页 Provider 列表可扩展。
-3. **离线词库升级**：导入开源 ECDICT / 考试词表到 Room（保持许可证兼容），增加词形变化、词根词缀、更多短语。
-4. **间隔重复算法**：将 `gradeReview` 从掌握度规则升级为 SM-2 / FSRS，记录到期时间与每日复习计划。
-5. **测验增强**：拼写填空、听音选词、例句填空；错题自动进入错词本并支持只测错词。
-6. **CSV 导入与备份**：兼容导出格式回导、整库 JSON 备份/恢复。
-7. **主屏幕小组件 / 快捷方式**：每日一词、快速翻译、从选中文本分享到灵译。
-8. **多端**：如未来确需跨端，再单独评估 Kotlin Multiplatform / Compose Multiplatform，不影响当前 Android 交付。
-
----
-
-## 本地验证记录（2026-12-19）
-
-- **环境**：Windows；Android Studio 自带 JBR（OpenJDK 21.0.10）；Android SDK Platform 35、Build-Tools 36.0.0；Gradle 8.9（从腾讯云镜像取得同版本发行包并预置到本机 Wrapper 缓存）。
 - **完整命令**：`./gradlew lintDebug testDebugUnitTest assembleRelease --console=plain` → **BUILD SUCCESSFUL**。
-- **单元测试**：**43 个通过，0 失败，0 跳过**（Baidu 8、CSV 4、LanguageDetector 7、LearningRepository 9、TranslationEngine 12、TranslationRepository 3）。
-- **Android Lint**：`lintDebug` 通过，**0 errors / 93 warnings**（均为依赖新版本提示、未使用资源、英文复数候选、API 级别属性提示等非阻断项）。
-- **Release APK**：`app/build/outputs/apk/release/app-release.apk`，大小 **2,517,689 bytes（约 2.5 MB）**；同时复制到 `dist/app-release.apk`（`dist/` 被 `.gitignore` 忽略）。
-  - `aapt dump badging`：`package name='app.lingotranslate.dev' versionCode='1' versionName='1.0.0'`，`sdkVersion 26`，`targetSdkVersion 35`，`launchable-activity app.lingotranslate.dev.MainActivity`。
-  - `zipalign -c 4`：通过。
-  - `apksigner verify --print-certs`：v2 签名校验通过，证书 `CN=Android Debug` → **非生产签名**；`BuildConfig.IS_RELEASE_SIGNED=false`，应用内“关于”会显示“非生产签名（debug 签名）”。
-  - SHA-256：`c603335536eb3e11effd75a4a25191b7a2bf64865c93a4fd2f52fae520d5730e`。
-- **未执行项**：本机没有连接 Android 设备，也没有可用 AVD / 系统镜像，因此**未做真机或模拟器安装启动**；已通过编译、Lint、单测、APK 打包、`aapt`/`apksigner`/`zipalign` 校验。GitHub Actions 工作流已本地核对配置与命令，尚未在 GitHub Runner 上实际触发。首次真机运行时建议重点确认系统 TTS 与语音识别在对应厂商 ROM 上的可用性。
+- **单测**：**59 个通过，0 失败，0 跳过**（9 个测试类）。
+- **Lint**：**0 errors / 146 warnings**（未使用资源、依赖新版本、英文复数候选、Manifest API 属性提示等非阻断项）。
+- **APK（本地默认包）**：`dist/app-release.apk`，**2,609,937 bytes（约 2.5 MB）**，`versionCode=3 / versionName=1.1.0`，包名 `app.lingotranslate.dev`，minSdk 26 / targetSdk 35；`aapt`/`zipalign`/`apksigner` v2 通过；SHA-256 `4b81391ba86e5168b22ee3cb025b5b9111239f0b6496851061a21615f4633960`；签名 `CN=Android Debug`（**非生产签名**，供直接安装测试；正式包由 GitHub Actions 用 Secrets 重签）。
+- **正式签名链路已验证**：使用临时测试 keystore 通过 `RELEASE_STORE_FILE/RELEASE_STORE_PASSWORD/RELEASE_KEY_ALIAS/RELEASE_KEY_PASSWORD` 注入构建，产物 `apksigner` 证书为 `CN=Lingo Test Release`、`BuildConfig.IS_RELEASE_SIGNED=true`（测试证书仅存于本机临时目录，未进入仓库/交付 APK）。
+- **未执行项**：本机仍无连接设备/可用模拟器，未做 v1.1.0 真机交互验证；WebDAV 使用 MockWebServer 验证协议与合并逻辑，未连接真实坚果云账号；有道接口解析基于真实响应结构并通过 MockWebServer 单测，但未在真机网络环境端到端复测；GitHub Actions 未在本机触发，需推送 tag 后观察 Runner 日志。
+
+---
+
+## 已知限制与后续扩展点
+
+**已知限制**
+
+- 在线词典增强使用有道公开网页接口，无官方 SLA，字段或可用性变化时自动回退本地词典；每个词性最多保留 24 条释义，长释义可展开。
+- 富词典仅在主翻译走百度在线成功时触发；未配置百度 Key 或强制离线模式时只展示本地基础词典。
+- WebDAV 同步为整库快照合并，词条量大时单次请求体积较大；无自动定时同步（仅启动时 + 手动）；未实现字段级冲突合并（整条按更新时间取较新）。
+- 离线词典仍为 60 个高频示例词与 20 组短语；离线演示仍为逐词替换。
+- 语音识别/TTS 依赖设备系统服务；无真机复测。
+- 仍未实现 OCR、文档翻译、屏幕翻译、离线神经模型翻译。
+
+**后续扩展点**
+
+1. 升级稳定版 Material 3 Expressive 官方 `MaterialShapes` / `MotionScheme`，替换自定义实现。
+2. OCR 拍照翻译、文档翻译（保留 `TranslationProvider` 扩展点）。
+3. 接入更多国内在线翻译 Provider，并做超时熔断与结果择优。
+4. 完整离线词库导入（ECDICT/考试词表）、SM-2/FSRS 间隔重复、WebDAV 增量同步与后台定时同步。
+5. CSV 回导、整库备份恢复、桌面小组件与系统分享入口。
 
 ---
 
 ## 许可证与致谢
 
-- 本项目代码以 **MIT License** 开源，版权人为 **LingoTranslate Contributors**（见 `LICENSE`）。
-- 设计参考：**June**（https://github.com/DenserMeerkat/June），Copyright DenserMeerkat，**GPL-3.0**。本项目未复制其源码或资源，仅借鉴设计语言与工程结构；完整声明见 [NOTICE.md](NOTICE.md)。
-- 感谢 Jetpack Compose、Material 3、Koin、Room、OkHttp、kotlinx.serialization、kotlinx.coroutines 等开源社区的工作。
-- 感谢百度翻译开放平台提供可选在线翻译能力。
+- 本项目 **MIT License**，版权人 **LingoTranslate Contributors**（见 `LICENSE`）。
+- 设计参考 **June**（https://github.com/DenserMeerkat/June，Copyright DenserMeerkat，GPL-3.0），未复制源码与资源；完整归属见 [NOTICE.md](NOTICE.md)。
+- 感谢 Jetpack Compose、Material 3、Koin、Room、OkHttp、kotlinx.serialization、kotlinx.coroutines 等开源项目。
+- 在线翻译：百度翻译开放平台（用户自备密钥）；在线词典增强：有道词典公开接口（非官方 SLA，可关闭）。

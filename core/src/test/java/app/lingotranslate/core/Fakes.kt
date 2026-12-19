@@ -2,8 +2,10 @@ package app.lingotranslate.core
 
 import app.lingotranslate.core.local.DictionaryDao
 import app.lingotranslate.core.local.HistoryDao
+import app.lingotranslate.core.local.SyncDao
 import app.lingotranslate.core.local.VocabularyDao
 import app.lingotranslate.core.model.DictionaryEntry
+import app.lingotranslate.core.model.SyncTombstone
 import app.lingotranslate.core.model.TranslationHistoryItem
 import app.lingotranslate.core.model.VocabularyEntry
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +69,29 @@ class FakeDictionaryDao : DictionaryDao {
     }
 
     override suspend fun count(): Int = items.value.size
+}
+
+class FakeSyncDao : SyncDao {
+    private val items = MutableStateFlow<List<SyncTombstone>>(emptyList())
+
+    override suspend fun getAll(): List<SyncTombstone> = items.value
+
+    override suspend fun upsert(tombstone: SyncTombstone) {
+        items.value = items.value.filterNot { it.word == tombstone.word } + tombstone
+    }
+
+    override suspend fun upsertAll(tombstones: List<SyncTombstone>) {
+        val words = tombstones.map { it.word }.toSet()
+        items.value = items.value.filterNot { it.word in words } + tombstones
+    }
+
+    override suspend fun delete(word: String) {
+        items.value = items.value.filterNot { it.word == word }
+    }
+
+    override suspend fun clear() {
+        items.value = emptyList()
+    }
 }
 
 class FakeHistoryDao : HistoryDao {

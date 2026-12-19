@@ -2,10 +2,12 @@ package app.lingotranslate.core.repository
 
 import app.lingotranslate.core.dictionary.SeedData
 import app.lingotranslate.core.local.DictionaryDao
+import app.lingotranslate.core.local.SyncDao
 import app.lingotranslate.core.local.VocabularyDao
 import app.lingotranslate.core.model.DictionaryEntry
 import app.lingotranslate.core.model.ExamTag
 import app.lingotranslate.core.model.ReviewRating
+import app.lingotranslate.core.model.SyncTombstone
 import app.lingotranslate.core.model.VocabularyEntry
 import app.lingotranslate.core.util.CsvExporter
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 class LearningRepository(
     private val vocabularyDao: VocabularyDao,
     private val dictionaryDao: DictionaryDao,
+    private val syncDao: SyncDao? = null,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     private val seedMutex = Mutex()
@@ -49,10 +52,12 @@ class LearningRepository(
 
     /** @return true when a new word was inserted, false when it already exists or is invalid. */
     suspend fun addWord(entry: VocabularyEntry): Boolean {
-        val normalized = normalize(entry)
+        val normalized = normalize(entry).copy(updatedAt = clock())
         if (normalized.word.isBlank() || normalized.meaning.isBlank()) return false
         if (vocabularyDao.findByWord(normalized.word) != null) return false
-        return vocabularyDao.insert(normalized) != -1L
+        val inserted = vocabularyDao.insert(normalized) != -1L
+        if (inserted) syncDao?.delete(normalized.word.lowercase())
+        return inserted
     }
 
     suspend fun addFromDictionary(entry: DictionaryEntry): Boolean = addWord(
@@ -80,30 +85,40 @@ class LearningRepository(
 
     suspend fun updateWord(entry: VocabularyEntry): VocabularyEntry? {
         val current = vocabularyDao.getById(entry.id) ?: return null
-        val normalized = normalize(entry.copy(createdAt = current.createdAt))
+        val normalized = normalize(entry.copy(createdAt = current.createdAt)).copy(updatedAt = clock())
         if (normalized.word.isBlank() || normalized.meaning.isBlank()) return null
         vocabularyDao.update(normalized)
+        syncDao?.delete(normalized.word.lowercase())
         return normalized
     }
 
     suspend fun deleteWord(id: Long) {
+        val current = vocabularyDao.getById(id)
+        if (current != null) {
+            syncDao?.upsert(SyncTombstone(word = current.word.lowercase(), deletedAt = clock()))
+        }
         vocabularyDao.deleteById(id)
     }
 
     suspend fun clearVocabulary() {
+        val current = vocabularyDao.getAll()
+        if (current.isNotEmpty()) {
+            val now = clock()
+            syncDao?.upsertAll(current.map { SyncTombstone(word = it.word.lowercase(), deletedAt = now) })
+        }
         vocabularyDao.clear()
     }
 
     suspend fun toggleFavorite(id: Long): Boolean {
         val current = vocabularyDao.getById(id) ?: return false
-        val updated = current.copy(isFavorite = !current.isFavorite)
+        val updated = current.copy(isFavorite = !current.isFavorite, updatedAt = clock())
         vocabularyDao.update(updated)
         return updated.isFavorite
     }
 
     suspend fun setMastery(id: Long, mastery: Int): VocabularyEntry? {
         val current = vocabularyDao.getById(id) ?: return null
-        val updated = current.copy(mastery = mastery.coerceIn(0, 3))
+        val updated = current.copy(mastery = mastery.coerceIn(0, 3), updatedAt = clock())
         vocabularyDao.update(updated)
         return updated
     }
@@ -122,7 +137,8 @@ class LearningRepository(
             reviewCount = current.reviewCount + 1,
             correctCount = current.correctCount + if (rating == ReviewRating.AGAIN) 0 else 1,
             wrongCount = current.wrongCount + if (rating == ReviewRating.AGAIN) 1 else 0,
-            lastReviewedAt = clock()
+            lastReviewedAt = clock(),
+            updatedAt = clock()
         )
         vocabularyDao.update(updated)
         return updated
@@ -137,7 +153,8 @@ class LearningRepository(
             reviewCount = current.reviewCount + 1,
             correctCount = current.correctCount + if (correct) 1 else 0,
             wrongCount = current.wrongCount + if (correct) 0 else 1,
-            lastReviewedAt = clock()
+            lastReviewedAt = clock(),
+            updatedAt = clock()
         )
         vocabularyDao.update(updated)
         return updated

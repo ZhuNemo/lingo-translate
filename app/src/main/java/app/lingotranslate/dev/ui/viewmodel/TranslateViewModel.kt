@@ -173,7 +173,8 @@ class TranslateViewModel(
                     text = text,
                     source = state.sourceLang,
                     target = target,
-                    preferred = latestSettings.providerType
+                    preferred = latestSettings.providerType,
+                    enrichOnline = latestSettings.onlineDictionaryEnabled
                 )
                 _ui.update {
                     it.copy(

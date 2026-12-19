@@ -83,6 +83,7 @@ import app.lingotranslate.dev.ui.components.LingoIconButton
 import app.lingotranslate.dev.ui.components.MasteryIndicator
 import app.lingotranslate.dev.ui.components.PillTag
 import app.lingotranslate.dev.ui.components.WordTile
+import app.lingotranslate.dev.ui.theme.ExpressiveShapes
 import app.lingotranslate.dev.ui.viewmodel.VocabEvent
 import app.lingotranslate.dev.ui.viewmodel.VocabFilter
 import app.lingotranslate.dev.ui.viewmodel.VocabularyViewModel
@@ -97,9 +98,11 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VocabularyScreen(onOpenDictionary: () -> Unit) {
+fun VocabularyPane(
+    onOpenDictionary: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val viewModel: VocabularyViewModel = koinViewModel()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -176,46 +179,8 @@ fun VocabularyScreen(onOpenDictionary: () -> Unit) {
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.vocab_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                actions = {
-                    LingoIconButton(
-                        icon = Icons.Filled.FileDownload,
-                        contentDescription = stringResource(R.string.cd_vocab_export),
-                        onClick = launchExport,
-                        modifier = Modifier.padding(end = 4.dp)
-                    )
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent)
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAddSheet = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.cd_vocab_add))
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 Column(
                     modifier = Modifier
@@ -223,28 +188,40 @@ fun VocabularyScreen(onOpenDictionary: () -> Unit) {
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                 ) {
-                    OutlinedTextField(
-                        value = ui.query,
-                        onValueChange = viewModel::setQuery,
+                    Spacer(Modifier.height(4.dp))
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(stringResource(R.string.vocab_search_hint)) },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (ui.query.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.setQuery("") }) {
-                                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_clear))
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = ui.query,
+                            onValueChange = viewModel::setQuery,
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text(stringResource(R.string.vocab_search_hint)) },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (ui.query.isNotEmpty()) {
+                                    IconButton(onClick = { viewModel.setQuery("") }) {
+                                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_clear))
+                                    }
                                 }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(26.dp),
-                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = Color.Transparent
+                            },
+                            singleLine = true,
+                            shape = ExpressiveShapes.card(mirror = true, radius = 24.dp),
+                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = Color.Transparent
+                            )
                         )
-                    )
+                        LingoIconButton(
+                            icon = Icons.Filled.FileDownload,
+                            contentDescription = stringResource(R.string.cd_vocab_export),
+                            onClick = launchExport
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier
@@ -274,7 +251,7 @@ fun VocabularyScreen(onOpenDictionary: () -> Unit) {
                         .widthIn(max = 820.dp)
                         .fillMaxWidth()
                         .fillMaxHeight(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     when {
@@ -312,6 +289,23 @@ fun VocabularyScreen(onOpenDictionary: () -> Unit) {
                 }
             }
         }
+        FloatingActionButton(
+            onClick = { showAddSheet = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(20.dp),
+            shape = ExpressiveShapes.card(mirror = true, radius = 22.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.cd_vocab_add))
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 8.dp)
+        )
     }
 
     selectedEntry?.let { entry ->

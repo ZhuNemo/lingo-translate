@@ -12,10 +12,13 @@ import app.lingotranslate.core.model.ThemeMode
 import app.lingotranslate.core.repository.LearningRepository
 import app.lingotranslate.core.repository.SettingsRepository
 import app.lingotranslate.core.repository.TranslationRepository
+import app.lingotranslate.core.repository.WebDavConfig
+import app.lingotranslate.core.repository.WebDavSyncRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -28,19 +31,31 @@ sealed interface SettingsEvent {
     data class CacheCleared(val count: Int) : SettingsEvent
     data object HistoryCleared : SettingsEvent
     data object VocabularyCleared : SettingsEvent
+    data class WebDavMessage(val message: String, val isError: Boolean = false) : SettingsEvent
     data object Failed : SettingsEvent
 }
+
+data class WebDavUiState(
+    val isTesting: Boolean = false,
+    val isSyncing: Boolean = false,
+    val lastMessage: String? = null,
+    val lastMessageIsError: Boolean = false
+)
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val translationRepository: TranslationRepository,
-    private val learningRepository: LearningRepository
+    private val learningRepository: LearningRepository,
+    private val webDavSyncRepository: WebDavSyncRepository
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     val cacheSize = MutableStateFlow(translationRepository.cacheSize())
+
+    private val _webDavState = MutableStateFlow(WebDavUiState())
+    val webDavState: StateFlow<WebDavUiState> = _webDavState.asStateFlow()
 
     private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -83,6 +98,139 @@ class SettingsViewModel(
     fun setProvider(type: ProviderType) = update { it.copy(providerType = type) }
 
     fun setClipboardAutoRead(enabled: Boolean) = update { it.copy(clipboardAutoRead = enabled) }
+
+    fun setOnlineDictionary(enabled: Boolean) = update { it.copy(onlineDictionaryEnabled = enabled) }
+
+    fun setWebDavAutoSync(enabled: Boolean) = update { it.copy(webDavAutoSync = enabled) }
+
+    /** Persists WebDAV config. A blank password keeps the previously stored password. */
+    fun saveWebDavConfig(url: String, username: String, password: String, autoSync: Boolean) {
+        viewModelScope.launch {
+            val trimmedUrl = url.trim()
+            if (trimmedUrl.isEmpty()) {
+                _events.send(SettingsEvent.WebDavMessage("请填写 WebDAV 地址。", isError = true))
+                return@launch
+            }
+            val effectivePassword = password.ifBlank { settings.value.webDavPassword }
+            runCatching {
+                settingsRepository.update {
+                    it.copy(
+                        webDavUrl = trimmedUrl,
+                        webDavUsername = username.trim(),
+                        webDavPassword = effectivePassword,
+                        webDavAutoSync = autoSync
+                    )
+                }
+            }.onSuccess {
+                _events.send(SettingsEvent.WebDavMessage("WebDAV 配置已保存。"))
+            }.onFailure {
+                _events.send(SettingsEvent.WebDavMessage("保存失败，请重试。", isError = true))
+            }
+        }
+    }
+
+    fun testWebDav(url: String, username: String, password: String) {
+        if (_webDavState.value.isTesting || _webDavState.value.isSyncing) return
+        val trimmedUrl = url.trim()
+        if (trimmedUrl.isEmpty()) {
+            viewModelScope.launch { _events.send(SettingsEvent.WebDavMessage("请填写 WebDAV 地址。", isError = true)) }
+            return
+        }
+        persistWebDavFields(trimmedUrl, username, password)
+        _webDavState.value = WebDavUiState(isTesting = true)
+        viewModelScope.launch {
+            runCatching {
+                webDavSyncRepository.testConnection(
+                    WebDavConfig(trimmedUrl, username.trim(), resolvePassword(password))
+                )
+            }.onSuccess {
+                _webDavState.value = WebDavUiState(lastMessage = "连接成功，WebDAV 目录可访问。")
+                _events.send(SettingsEvent.WebDavMessage("连接成功，WebDAV 目录可访问。"))
+            }.onFailure { error ->
+                val message = error.message ?: "连接失败，请检查配置。"
+                _webDavState.value = WebDavUiState(lastMessage = message, lastMessageIsError = true)
+                _events.send(SettingsEvent.WebDavMessage(message, isError = true))
+            }
+        }
+    }
+
+    fun syncWebDav(url: String, username: String, password: String) {
+        if (_webDavState.value.isTesting || _webDavState.value.isSyncing) return
+        val trimmedUrl = url.trim()
+        if (trimmedUrl.isEmpty()) {
+            viewModelScope.launch { _events.send(SettingsEvent.WebDavMessage("请填写 WebDAV 地址。", isError = true)) }
+            return
+        }
+        val effectivePassword = resolvePassword(password)
+        persistWebDavFields(trimmedUrl, username, effectivePassword)
+        _webDavState.value = WebDavUiState(isSyncing = true)
+        viewModelScope.launch {
+            runCatching {
+                webDavSyncRepository.sync(WebDavConfig(trimmedUrl, username.trim(), effectivePassword))
+            }.onSuccess { result ->
+                val summary = "新增 ${result.added} · 更新 ${result.updated} · 移除 ${result.removed} · 共 ${result.total} 词"
+                runCatching {
+                    settingsRepository.update {
+                        it.copy(
+                            webDavUrl = trimmedUrl,
+                            webDavUsername = username.trim(),
+                            webDavPassword = effectivePassword,
+                            webDavLastSyncAt = result.syncedAt,
+                            webDavLastStatus = summary
+                        )
+                    }
+                }
+                val message = "同步完成：$summary"
+                _webDavState.value = WebDavUiState(lastMessage = message)
+                _events.send(SettingsEvent.WebDavMessage(message))
+            }.onFailure { error ->
+                val message = error.message ?: "同步失败，请检查配置后重试。"
+                runCatching {
+                    settingsRepository.update { it.copy(webDavLastStatus = "同步失败：$message") }
+                }
+                _webDavState.value = WebDavUiState(lastMessage = message, lastMessageIsError = true)
+                _events.send(SettingsEvent.WebDavMessage(message, isError = true))
+            }
+        }
+    }
+
+    fun clearWebDavConfig() {
+        viewModelScope.launch {
+            runCatching {
+                settingsRepository.update {
+                    it.copy(
+                        webDavUrl = "",
+                        webDavUsername = "",
+                        webDavPassword = "",
+                        webDavLastSyncAt = 0L,
+                        webDavLastStatus = ""
+                    )
+                }
+            }.onSuccess {
+                _webDavState.value = WebDavUiState()
+                _events.send(SettingsEvent.WebDavMessage("已清除 WebDAV 配置，本地生词本不受影响。"))
+            }.onFailure {
+                _events.send(SettingsEvent.WebDavMessage("清除失败，请重试。", isError = true))
+            }
+        }
+    }
+
+    private fun persistWebDavFields(url: String, username: String, password: String) {
+        viewModelScope.launch {
+            runCatching {
+                settingsRepository.update {
+                    it.copy(
+                        webDavUrl = url,
+                        webDavUsername = username.trim(),
+                        webDavPassword = resolvePassword(password)
+                    )
+                }
+            }
+        }
+    }
+
+    private fun resolvePassword(input: String): String =
+        input.ifBlank { settings.value.webDavPassword }
 
     fun saveBaiduConfig(appId: String, secretKey: String) {
         viewModelScope.launch {

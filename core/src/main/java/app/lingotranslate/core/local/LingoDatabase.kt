@@ -12,7 +12,10 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.lingotranslate.core.model.DictionaryEntry
+import app.lingotranslate.core.model.SyncTombstone
 import app.lingotranslate.core.model.TranslationHistoryItem
 import app.lingotranslate.core.model.VocabularyEntry
 import kotlinx.coroutines.flow.Flow
@@ -111,9 +114,27 @@ interface DictionaryDao {
     suspend fun count(): Int
 }
 
+@Dao
+interface SyncDao {
+    @Query("SELECT * FROM sync_tombstones")
+    suspend fun getAll(): List<SyncTombstone>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(tombstone: SyncTombstone)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(tombstones: List<SyncTombstone>)
+
+    @Query("DELETE FROM sync_tombstones WHERE word = :word")
+    suspend fun delete(word: String)
+
+    @Query("DELETE FROM sync_tombstones")
+    suspend fun clear()
+}
+
 @Database(
-    entities = [TranslationHistoryItem::class, VocabularyEntry::class, DictionaryEntry::class],
-    version = 1,
+    entities = [TranslationHistoryItem::class, VocabularyEntry::class, DictionaryEntry::class, SyncTombstone::class],
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(StringListConverters::class)
@@ -121,13 +142,25 @@ abstract class LingoDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
     abstract fun vocabularyDao(): VocabularyDao
     abstract fun dictionaryDao(): DictionaryDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         private const val DB_NAME = "lingo_translate.db"
 
+        /** v2: vocabulary.updatedAt for WebDAV merge + deletion tombstones. Keeps local data intact. */
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE vocabulary ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS sync_tombstones (" +
+                        "word TEXT NOT NULL, deletedAt INTEGER NOT NULL, PRIMARY KEY(word))"
+                )
+            }
+        }
+
         fun build(context: Context): LingoDatabase =
             Room.databaseBuilder(context.applicationContext, LingoDatabase::class.java, DB_NAME)
-                .fallbackToDestructiveMigration()
+                .addMigrations(MIGRATION_1_2)
                 .build()
     }
 }

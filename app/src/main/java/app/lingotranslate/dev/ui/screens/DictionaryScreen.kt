@@ -65,6 +65,7 @@ import app.lingotranslate.dev.ui.components.EmptyState
 import app.lingotranslate.dev.ui.components.LingoIconButton
 import app.lingotranslate.dev.ui.components.PillTag
 import app.lingotranslate.dev.ui.components.WordTile
+import app.lingotranslate.dev.ui.theme.ExpressiveShapes
 import app.lingotranslate.dev.ui.viewmodel.DictionaryEvent
 import app.lingotranslate.dev.ui.viewmodel.DictionaryViewModel
 import app.lingotranslate.dev.util.examTagColors
@@ -250,7 +251,7 @@ private fun DictionaryCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
+        shape = ExpressiveShapes.card(mirror = true, radius = 26.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(

@@ -1,11 +1,15 @@
 package app.lingotranslate.core
 
 import app.lingotranslate.core.dictionary.SeedData
+import app.lingotranslate.core.model.DictionaryDetails
+import app.lingotranslate.core.model.DictionaryExample
+import app.lingotranslate.core.model.DictionarySenseGroup
 import app.lingotranslate.core.model.Language
 import app.lingotranslate.core.model.ProviderOutput
 import app.lingotranslate.core.model.ProviderType
 import app.lingotranslate.core.model.ProviderUsed
 import app.lingotranslate.core.model.TranslationOutcome
+import app.lingotranslate.core.provider.DictionaryEnricher
 import app.lingotranslate.core.provider.OfflineDictionaryProvider
 import app.lingotranslate.core.provider.TranslationCache
 import app.lingotranslate.core.provider.TranslationEngine
@@ -193,6 +197,68 @@ class TranslationEngineTest {
         } catch (e: TranslationException) {
             assertEquals("EMPTY_INPUT", e.code)
         }
+    }
+
+    @Test
+    fun onlineWord_isEnrichedWithRichDictionary() = runTest {
+        val online = FakeOnlineProvider(available = true, result = "跑")
+        var lookups = 0
+        val enricher = object : DictionaryEnricher {
+            override suspend fun lookup(text: String): DictionaryDetails {
+                lookups++
+                return DictionaryDetails(
+                    word = text,
+                    phoneticUs = "rʌn",
+                    groups = listOf(DictionarySenseGroup("v.", listOf("跑，奔跑", "经营"))),
+                    examples = listOf(DictionaryExample("I run every day.", "我每天跑步。"))
+                )
+            }
+        }
+        val engine = TranslationEngine(onlineProvider = online, offlineProvider = offline, enricher = enricher)
+
+        val outcome = engine.translate("run", Language.EN, Language.ZH, ProviderType.AUTO)
+        assertEquals("跑", outcome.translatedText)
+        assertEquals(2, outcome.dictionaryDetails?.groups?.first()?.definitions?.size)
+        assertEquals("rʌn", outcome.dictionaryDetails?.phoneticUs)
+        assertEquals(1, lookups)
+
+        // Disabling enrichment changes the cache key and skips the dictionary lookup.
+        val plain = engine.translate("run", Language.EN, Language.ZH, ProviderType.AUTO, enrichOnline = false)
+        assertNull(plain.dictionaryDetails)
+        assertEquals(1, lookups)
+    }
+
+    @Test
+    fun enrichment_isSkippedForSentencesAndOfflineOnly() = runTest {
+        var lookups = 0
+        val enricher = object : DictionaryEnricher {
+            override suspend fun lookup(text: String): DictionaryDetails? {
+                lookups++
+                return null
+            }
+        }
+        val online = FakeOnlineProvider(available = true, result = "译文")
+        val engine = TranslationEngine(onlineProvider = online, offlineProvider = offline, enricher = enricher)
+
+        engine.translate("Run fast now please", Language.EN, Language.ZH, ProviderType.AUTO)
+        engine.translate("apple", Language.EN, Language.ZH, ProviderType.OFFLINE)
+        assertEquals(0, lookups)
+    }
+
+    @Test
+    fun enricherFailure_doesNotBreakOnlineTranslation() = runTest {
+        val online = FakeOnlineProvider(available = true, result = "苹果")
+        val failingEnricher = object : DictionaryEnricher {
+            override suspend fun lookup(text: String): DictionaryDetails = error("dictionary down")
+        }
+        val engine = TranslationEngine(onlineProvider = online, offlineProvider = offline, enricher = failingEnricher)
+
+        val outcome = engine.translate("apple", Language.EN, Language.ZH, ProviderType.AUTO)
+
+        assertEquals(ProviderUsed.BAIDU, outcome.providerUsed)
+        assertEquals("苹果", outcome.translatedText)
+        assertNull(outcome.dictionaryDetails)
+        assertEquals("apple", outcome.dictionaryEntry?.word)
     }
 
     @Test
