@@ -4,12 +4,22 @@
 
 - 应用名：**LingoTranslate**（中文显示“灵译”）
 - 包名 / namespace：`app.lingotranslate.dev`
-- 当前版本：**1.1.0**（versionCode 3）；最低 Android 8.0（API 26），targetSdk / compileSdk 35
+- 当前版本：**1.2.0**（versionCode 4）；最低 Android 8.0（API 26），targetSdk / compileSdk 35
 - 开源协议：**MIT**（见 [LICENSE](LICENSE)）；参考项目归属见 [NOTICE.md](NOTICE.md)
 - 技术选型决策：[docs/adr/0001-tech-stack.md](docs/adr/0001-tech-stack.md)
 - MD3 Expressive 设计说明：[docs/design/m3-expressive.md](docs/design/m3-expressive.md)
 
 > 本项目参考了开源项目 June（GPL-3.0）的 Material 3 设计语言、设置页信息架构与工程分层；**未复制任何源码或资源**，全部界面和业务代码均为独立实现，并以 MIT 发布。
+
+---
+
+## v1.2 更新摘要
+
+1. **修复形状与图标错位**：`CloverShape` 的圆角矩形改用 `left/top/right/bottom` 构造（此前误把圆心参数当成左上角，导致所有四叶草徽章底图向左上偏移约 9dp）；`WaveShape` 强制偶数瓣，修复 9/7 瓣 Cookie 底图不中心对称的问题。设置、首页、学习页徽章与 WordTile 现均与图标居中对齐。
+2. **恢复首页问候卡片**：渐变 Hero 卡片回归首页顶部（问候语、标语、副标题），保留“开始翻译”（平滑滚动到翻译主面板）与“浏览词库”两个入口；下方仍直接是合并的翻译主面板。
+3. **设置页信息整理**：根页底部“LingoTranslate · MIT · vX”一行移入“关于灵译”；“关于灵译”页不再展示签名标签（正式签名后不再显示“非生产签名”），副标题改为“版本、开源许可与隐私说明”。
+4. **修复设置回退动画**：按设置层级深度区分方向——进入子页时子页从右滑入、父页左移退出；返回时父页从左滑入、子页向右退出，符合回退直觉。
+5. **版本**：`1.2.0`（versionCode 4）。
 
 ---
 
@@ -40,7 +50,7 @@
 
 | 模块 | 功能 | 离线可用 | 需要联网 / Key |
 | --- | --- | --- | --- |
-| 首页 | 翻译主面板（输入 / 粘贴 / 清空 / 字数 / 自动检测 / 8 种语言 / 交换 / 收藏 / 复制 / 分享 / 朗读 / 语音输入）、每日一词、考试词库入口、右上角设置、离线提示 | 词典/短语/演示可用 | 长句与更多语言需百度 Key |
+| 首页 | 问候 Hero 卡片（开始翻译 / 浏览词库）、翻译主面板（输入 / 粘贴 / 清空 / 字数 / 自动检测 / 8 种语言 / 交换 / 收藏 / 复制 / 分享 / 朗读 / 语音输入）、每日一词、考试词库入口、右上角设置、离线提示 | 词典/短语/演示可用 | 长句与更多语言需百度 Key |
 | 在线富结果 | 音标（英/美）、词性分组释义、展开全部释义、双语例句、词形变化；基础翻译 + 在线词典增强 | 本地词典释义 | 富词典为有道公开接口，无需 Key，但需联网且开关开启 |
 | 翻译历史 | 二级全屏页：仅收藏筛选、删除、清空、点击回填首页；不再占据首页版面 | ✅ | — |
 | 考试词库 | 内置 60 个高频词条，覆盖中考 / 高考 / 四级 / 六级 / 考研 / 雅思 / 托福；搜索、标签筛选、例句、加入生词本 | ✅ | — |
@@ -48,7 +58,7 @@
 | WebDAV 同步 | 自定义目录 URL / 用户名 / 应用密码、测试连接、立即同步、启动自动同步、状态与上次同步时间；按词条更新时间合并，删除用 tombstone 传播 | 本地存储始终可用 | 可选，自备 WebDAV 服务 |
 | 复习 | 卡片复习（忘记 / 模糊 / 认识）、四选一测验、错词本、掌握度与错题统计、完成页与重来、一键示例生词 | ✅ | — |
 | 语音与输入 | 系统 TTS 朗读原文/译文/单词；系统语音识别（按需申请 `RECORD_AUDIO`，失败友好提示）；剪贴板一键粘贴与可选填入建议 | 系统能力 | 不依赖 GMS |
-| 设置（三级） | Root：外观 / 翻译与语言 / 数据与同步 / 关于；二级分类页；三级详情页（主题与配色、文字与课堂、语言、翻译服务与 API、输入与剪贴板、WebDAV、许可/隐私/致谢） | ✅ | API / WebDAV 配置为可选 |
+| 设置（三级） | Root：外观 / 翻译与语言 / 数据与同步 / 关于灵译（根页底部版本行已移入关于页）；二级分类页；三级详情页（主题与配色、文字与课堂、语言、翻译服务与 API、输入与剪贴板、WebDAV、许可/隐私/致谢）；进入/返回按层级使用相反方向滑动过渡 | ✅ | API / WebDAV 配置为可选 |
 | 外观与动效 | 深浅色/跟随系统、Android 12+ 动态取色、6 套种子配色、AMOLED 纯黑、课堂大字模式；Cookie/Clover/Sunny/Arch 形状、弹簧过渡、浮动胶囊底部导航、宽屏 NavigationRail | ✅ | — |
 
 ### 离线能力边界
@@ -185,12 +195,13 @@ export JAVA_HOME="D:/Android studio/jbr"   # 按本机 JDK 路径调整（Window
 
 ---
 
-## GitHub Actions 云端打包与正式签名
+## GitHub Actions 云端打包、自动发版与正式签名
 
-工作流：`.github/workflows/android-release.yml`；触发：推送 `v*` tag 或 `workflow_dispatch`。
+工作流：`.github/workflows/android-release.yml`；触发：推送到 `main`、推送 `v*` tag 或 `workflow_dispatch`。
 
-- `ubuntu-latest` + Temurin JDK 17 + `gradle/actions/setup-gradle@v4` + `android-actions/setup-android@v3`，安装 `platforms;android-35` 与 `build-tools;36.0.0`。
-- 执行 `./gradlew lintDebug testDebugUnitTest assembleRelease --stacktrace --no-daemon`；复制 `dist/app-release.apk` 与 `SIGNING_INFO.txt`；上传 artifact `LingoTranslate-APK-<ref>`；tag 时创建 GitHub Release。
+- `ubuntu-latest` + Temurin JDK 17 + `gradle/actions/setup-gradle@v4`，**直接复用 Runner 预装的 Android SDK**：不再使用 `android-actions/setup-android@v3`（它在新版 Runner 上会因 cmdline-tools 版本不匹配重装旧版，并执行已移除的 `sdkmanager tools`，报 `Failed to find package 'tools'`）；改为自动定位预装 `sdkmanager`，接受许可后安装 `platforms;android-35` 与 `build-tools;36.0.0`。
+- 执行 `./gradlew lintDebug testDebugUnitTest assembleRelease --stacktrace --no-daemon`；复制 `dist/app-release.apk` 与 `SIGNING_INFO.txt`；上传 artifact `LingoTranslate-<tag>`。
+- **构建成功后直接发版**：推送 `main` 时自动生成 `v<versionName>-build.<run_number>` 标签并创建/更新 GitHub Release（例如 `v1.2.0-build.12`）；推送 `v*` tag 时直接以该 tag 发版。Release 附件包含 `app-release.apk` 与 `SIGNING_INFO.txt`，正文记录版本、提交、触发方式与签名类型。
 
 ### 正式签名 Secrets（已在仓库 Secrets 配置）
 
@@ -201,17 +212,22 @@ export JAVA_HOME="D:/Android studio/jbr"   # 按本机 JDK 路径调整（Window
 | `KEY_ALIAS` | 签名 alias |
 | `KEY_PASSWORD` | alias 密钥密码 |
 
-工作流把 keystore 解码到 `$RUNNER_TEMP/release.keystore`，通过 `RELEASE_STORE_FILE` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD` 注入 Gradle，不写入仓库；若只设置了部分 Secrets 会直接失败，不会静默降级。四项齐全时 `BuildConfig.IS_RELEASE_SIGNED=true`，应用内“关于”显示“正式发布签名”；未配置任何 Secrets 时回退 debug 签名并输出 `::warning::`、Step Summary 与 `SIGNING_INFO.txt` 标注“非生产签名”。
+工作流把 keystore 解码到 `$RUNNER_TEMP/release.keystore`，通过 `RELEASE_STORE_FILE` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD` 注入 Gradle，不写入仓库；若只设置了部分 Secrets 会直接失败，不会静默降级。四项齐全时 `BuildConfig.IS_RELEASE_SIGNED=true`；未配置任何 Secrets 时回退 debug 签名并输出 `::warning::`、Step Summary 与 `SIGNING_INFO.txt` 标注“非生产签名”。应用内“关于灵译”不展示签名标签，避免正式包出现开发态提示。
 
 本地对应方式：仓库根目录被忽略的 `keystore.properties`（`storeFile` / `storePassword` / `keyAlias` / `keyPassword`），或设置上述 `RELEASE_*` 环境变量。
 
 发布示例：
 
 ```bash
-# 确认 GitHub Secrets 已配置后
-git tag v1.1.0
-git push origin v1.1.0
+# 日常开发：直接推送 main，构建成功后自动创建 Release（标签 v<versionName>-build.<run_number>）
+git push origin main
+
+# 可选：指定正式版本标签（使用该 tag 作为 Release）
+git tag v1.2.0
+git push origin v1.2.0
 ```
+
+未配置完整签名 Secrets 时，工作流仍会用 debug 签名完成构建并发布，但会标记为 prerelease、输出 `::warning::`，并在 Release 正文与 `SIGNING_INFO.txt` 中标注“非生产签名”。
 
 ---
 
@@ -245,14 +261,14 @@ git push origin v1.1.0
 
 ---
 
-## 本地验证记录（2026-12-19，v1.1.0）
+## 本地验证记录（2026-12-19，v1.2.0）
 
 - **完整命令**：`./gradlew lintDebug testDebugUnitTest assembleRelease --console=plain` → **BUILD SUCCESSFUL**。
 - **单测**：**59 个通过，0 失败，0 跳过**（9 个测试类）。
-- **Lint**：**0 errors / 146 warnings**（未使用资源、依赖新版本、英文复数候选、Manifest API 属性提示等非阻断项）。
-- **APK（本地默认包）**：`dist/app-release.apk`，**2,609,937 bytes（约 2.5 MB）**，`versionCode=3 / versionName=1.1.0`，包名 `app.lingotranslate.dev`，minSdk 26 / targetSdk 35；`aapt`/`zipalign`/`apksigner` v2 通过；SHA-256 `4b81391ba86e5168b22ee3cb025b5b9111239f0b6496851061a21615f4633960`；签名 `CN=Android Debug`（**非生产签名**，供直接安装测试；正式包由 GitHub Actions 用 Secrets 重签）。
+- **Lint**：**0 errors / 141 warnings**（未使用资源、依赖新版本、英文复数候选、Manifest API 属性提示等非阻断项）。
+- **APK（本地默认包）**：`dist/app-release.apk`，**2,608,385 bytes（约 2.5 MB）**，`versionCode=4 / versionName=1.2.0`，包名 `app.lingotranslate.dev`，minSdk 26 / targetSdk 35；`aapt`/`zipalign`/`apksigner` v2 通过；SHA-256 `bcfaa4c8ca12f1d75f07fbdaee23447839e557a36d3f8aff6c3df03829ba68e6`；签名 `CN=Android Debug`（**非生产签名**，供直接安装测试；正式包由 GitHub Actions 用 Secrets 重签）。
 - **正式签名链路已验证**：使用临时测试 keystore 通过 `RELEASE_STORE_FILE/RELEASE_STORE_PASSWORD/RELEASE_KEY_ALIAS/RELEASE_KEY_PASSWORD` 注入构建，产物 `apksigner` 证书为 `CN=Lingo Test Release`、`BuildConfig.IS_RELEASE_SIGNED=true`（测试证书仅存于本机临时目录，未进入仓库/交付 APK）。
-- **未执行项**：本机仍无连接设备/可用模拟器，未做 v1.1.0 真机交互验证；WebDAV 使用 MockWebServer 验证协议与合并逻辑，未连接真实坚果云账号；有道接口解析基于真实响应结构并通过 MockWebServer 单测，但未在真机网络环境端到端复测；GitHub Actions 未在本机触发，需推送 tag 后观察 Runner 日志。
+- **未执行项**：本机仍无连接设备/可用模拟器，未做 v1.2.0 真机交互验证（形状居中、问候卡片、设置回退动画仅通过代码与构建校验）；WebDAV 使用 MockWebServer 验证协议与合并逻辑，未连接真实坚果云账号；有道接口解析基于真实响应结构并通过 MockWebServer 单测，但未在真机网络环境端到端复测；GitHub Actions 无法在本机执行，工作流已通过 YAML 解析与 shell 语法检查，需推送 `main` 后观察 Runner 日志与自动发布的 Release。
 
 ---
 

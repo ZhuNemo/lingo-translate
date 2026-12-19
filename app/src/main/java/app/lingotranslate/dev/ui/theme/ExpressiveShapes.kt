@@ -51,7 +51,10 @@ private class WaveShape(
 ) : PathShape() {
     override fun buildPath(size: Size): Path {
         val path = Path()
-        val count = (waves.coerceAtLeast(3)) * 2
+        // Odd wave counts alternate outer/inner on opposite sides, which shifts the visual
+        // centre and makes badges look like their icons are off-centre. Always use even lobes.
+        val lobes = waves.coerceAtLeast(3).let { if (it % 2 == 0) it else it + 1 }
+        val count = lobes * 2
         val cx = size.width / 2f
         val cy = size.height / 2f
         val rx = size.width / 2f
@@ -89,9 +92,25 @@ private class CloverShape(private val lobes: Int = 4) : PathShape() {
             val angle = (2.0 * PI * i / count - PI / 2.0).toFloat()
             val x = cx + cos(angle) * orbit
             val y = cy + sin(angle) * orbit
-            path.addOval(androidx.compose.ui.geometry.Rect(Offset(x - lobeRadius, y - lobeRadius), lobeRadius))
+            // Rect(left, top, right, bottom): the circle must be centred on (x, y).
+            // Passing Offset(x - r, y - r) to Rect(center, radius) would shift it up-left by r.
+            path.addOval(
+                androidx.compose.ui.geometry.Rect(
+                    left = x - lobeRadius,
+                    top = y - lobeRadius,
+                    right = x + lobeRadius,
+                    bottom = y + lobeRadius
+                )
+            )
         }
-        path.addOval(androidx.compose.ui.geometry.Rect(Offset(cx - centerRadius, cy - centerRadius), centerRadius))
+        path.addOval(
+            androidx.compose.ui.geometry.Rect(
+                left = cx - centerRadius,
+                top = cy - centerRadius,
+                right = cx + centerRadius,
+                bottom = cy + centerRadius
+            )
+        )
         return path
     }
 }

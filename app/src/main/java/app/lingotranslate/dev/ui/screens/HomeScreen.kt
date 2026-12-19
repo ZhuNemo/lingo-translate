@@ -1,5 +1,6 @@
 package app.lingotranslate.dev.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,7 +22,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -29,6 +34,8 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -47,6 +54,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -96,6 +105,7 @@ fun HomeScreen(
     val isOnline by rememberIsOnline()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val context = LocalContext.current
     val tts = rememberTtsController()
 
@@ -197,6 +207,7 @@ fun HomeScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .widthIn(max = 1000.dp)
                     .fillMaxWidth()
@@ -206,25 +217,13 @@ fun HomeScreen(
             ) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${greeting}，${stringResource(R.string.home_greeting_subtitle)}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = stringResource(R.string.home_hero_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                        GreetingCard(
+                            greeting = greeting,
+                            onStartTranslate = {
+                                scope.launch { listState.animateScrollToItem(1) }
+                            },
+                            onOpenDictionary = { onOpenDictionary(null) }
+                        )
                         if (!isOnline) {
                             StatusBanner(
                                 message = stringResource(R.string.home_offline_banner),
@@ -259,6 +258,99 @@ fun HomeScreen(
 
                 item {
                     ExamLibrariesSection(dictionary = ui.dictionary, onOpenDictionary = onOpenDictionary)
+                }
+            }
+        }
+    }
+}
+
+/** Restored greeting card: gradient hero with greeting, tagline and quick actions. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GreetingCard(
+    greeting: String,
+    onStartTranslate: () -> Unit,
+    onOpenDictionary: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ExpressiveShapes.card(mirror = false, radius = 32.dp))
+            .background(Brush.linearGradient(listOf(colors.primary, colors.tertiary)))
+    ) {
+        // Decorative translucent circles, kept inside the clip of the expressive card shape.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 46.dp, y = (-52).dp)
+                .size(168.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.11f))
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 26.dp, y = 38.dp)
+                .size(110.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.09f))
+        )
+        Column(
+            modifier = Modifier.padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = greeting,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onPrimary.copy(alpha = 0.92f),
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "  ·  ${stringResource(R.string.home_greeting_subtitle)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onPrimary.copy(alpha = 0.78f)
+                )
+            }
+            Text(
+                text = stringResource(R.string.home_hero_title),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.onPrimary
+            )
+            Text(
+                text = stringResource(R.string.home_hero_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onPrimary.copy(alpha = 0.86f),
+                modifier = Modifier.widthIn(max = 480.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onStartTranslate,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.onPrimary,
+                        contentColor = colors.primary
+                    )
+                ) {
+                    Icon(Icons.Filled.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.home_start_translate), fontWeight = FontWeight.Bold)
+                }
+                FilledTonalButton(
+                    onClick = onOpenDictionary,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = colors.onPrimary.copy(alpha = 0.16f),
+                        contentColor = colors.onPrimary
+                    )
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.home_browse_dictionary))
                 }
             }
         }

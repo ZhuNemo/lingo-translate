@@ -146,6 +146,16 @@ private enum class SettingsPage(val titleRes: Int) {
 
 private enum class SettingsConfirm { CLEAR_HISTORY, CLEAR_VOCAB }
 
+/** Hierarchy depth used to choose forward (push) vs backward (pop) transitions. */
+private fun SettingsPage.depth(): Int = when (this) {
+    SettingsPage.ROOT -> 0
+    SettingsPage.APPEARANCE,
+    SettingsPage.TRANSLATION,
+    SettingsPage.DATA,
+    SettingsPage.ABOUT -> 1
+    else -> 2
+}
+
 private const val BAIDU_PLATFORM_URL = "https://fanyi-api.baidu.com/"
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -251,13 +261,25 @@ fun SettingsScreen(onClose: () -> Unit) {
             AnimatedContent(
                 targetState = page,
                 transitionSpec = {
-                    (fadeIn(tween(200)) + slideInHorizontally(
-                        initialOffsetX = { it / 9 },
-                        animationSpec = LingoMotion.spatial()
-                    )) togetherWith (fadeOut(tween(100)) + slideOutHorizontally(
-                        targetOffsetX = { -it / 14 },
-                        animationSpec = LingoMotion.spatialFast()
-                    ))
+                    if (targetState.depth() > initialState.depth()) {
+                        // Push: child slides in from the right, parent leaves to the left.
+                        (fadeIn(tween(200)) + slideInHorizontally(
+                            initialOffsetX = { it / 8 },
+                            animationSpec = LingoMotion.spatial()
+                        )) togetherWith (fadeOut(tween(120)) + slideOutHorizontally(
+                            targetOffsetX = { -it / 12 },
+                            animationSpec = LingoMotion.spatialFast()
+                        ))
+                    } else {
+                        // Pop: parent returns from the left, child leaves to the right.
+                        (fadeIn(tween(220)) + slideInHorizontally(
+                            initialOffsetX = { -it / 10 },
+                            animationSpec = LingoMotion.spatial()
+                        )) togetherWith (fadeOut(tween(120)) + slideOutHorizontally(
+                            targetOffsetX = { it / 8 },
+                            animationSpec = LingoMotion.spatialFast()
+                        ))
+                    }
                 },
                 label = "settingsPageTransition"
             ) { current ->
@@ -317,10 +339,7 @@ fun SettingsScreen(onClose: () -> Unit) {
                             syncState = webDavState,
                             viewModel = viewModel
                         )
-                        SettingsPage.ABOUT -> AboutSettingsPage(
-                            settings = settings,
-                            onNavigate = ::navigate
-                        )
+                        SettingsPage.ABOUT -> AboutSettingsPage(onNavigate = ::navigate)
                         SettingsPage.LICENSE, SettingsPage.PRIVACY, SettingsPage.CREDITS -> InfoPage(current)
                     }
                 }
@@ -387,48 +406,37 @@ fun SettingsScreen(onClose: () -> Unit) {
 
 @Composable
 private fun SettingsRootPage(onNavigate: (SettingsPage) -> Unit) {
-    Column {
-        SettingSection(title = stringResource(R.string.settings_root_subtitle)) {
-            SettingRow(
-                title = stringResource(R.string.settings_page_appearance),
-                subtitle = stringResource(R.string.settings_page_appearance_desc),
-                leadingIcon = Icons.Filled.Palette,
-                trailingContent = { Chevron() },
-                onClick = { onNavigate(SettingsPage.APPEARANCE) }
-            )
-            SettingDivider()
-            SettingRow(
-                title = stringResource(R.string.settings_page_translation),
-                subtitle = stringResource(R.string.settings_page_translation_desc),
-                leadingIcon = Icons.Filled.Translate,
-                trailingContent = { Chevron() },
-                onClick = { onNavigate(SettingsPage.TRANSLATION) }
-            )
-            SettingDivider()
-            SettingRow(
-                title = stringResource(R.string.settings_page_data),
-                subtitle = stringResource(R.string.settings_page_data_desc),
-                leadingIcon = Icons.Filled.CloudQueue,
-                trailingContent = { Chevron() },
-                onClick = { onNavigate(SettingsPage.DATA) }
-            )
-            SettingDivider()
-            SettingRow(
-                title = stringResource(R.string.settings_page_about),
-                subtitle = stringResource(R.string.settings_page_about_desc),
-                leadingIcon = Icons.Filled.Info,
-                trailingContent = { Chevron() },
-                onClick = { onNavigate(SettingsPage.ABOUT) }
-            )
-        }
-        Text(
-            text = "LingoTranslate · MIT · v${BuildConfig.VERSION_NAME}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 14.dp, bottom = 8.dp)
+    SettingSection(title = stringResource(R.string.settings_root_subtitle)) {
+        SettingRow(
+            title = stringResource(R.string.settings_page_appearance),
+            subtitle = stringResource(R.string.settings_page_appearance_desc),
+            leadingIcon = Icons.Filled.Palette,
+            trailingContent = { Chevron() },
+            onClick = { onNavigate(SettingsPage.APPEARANCE) }
+        )
+        SettingDivider()
+        SettingRow(
+            title = stringResource(R.string.settings_page_translation),
+            subtitle = stringResource(R.string.settings_page_translation_desc),
+            leadingIcon = Icons.Filled.Translate,
+            trailingContent = { Chevron() },
+            onClick = { onNavigate(SettingsPage.TRANSLATION) }
+        )
+        SettingDivider()
+        SettingRow(
+            title = stringResource(R.string.settings_page_data),
+            subtitle = stringResource(R.string.settings_page_data_desc),
+            leadingIcon = Icons.Filled.CloudQueue,
+            trailingContent = { Chevron() },
+            onClick = { onNavigate(SettingsPage.DATA) }
+        )
+        SettingDivider()
+        SettingRow(
+            title = stringResource(R.string.settings_page_about),
+            subtitle = stringResource(R.string.settings_page_about_desc),
+            leadingIcon = Icons.Filled.Info,
+            trailingContent = { Chevron() },
+            onClick = { onNavigate(SettingsPage.ABOUT) }
         )
     }
 }
@@ -841,88 +849,83 @@ private fun DataSettingsPage(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AboutSettingsPage(settings: AppSettings, onNavigate: (SettingsPage) -> Unit) {
-    SettingSection(title = stringResource(R.string.settings_page_about)) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                modifier = Modifier.size(68.dp),
-                shape = ExpressiveShapes.cookie,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+private fun AboutSettingsPage(onNavigate: (SettingsPage) -> Unit) {
+    Column {
+        SettingSection(title = stringResource(R.string.settings_page_about)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Translate, contentDescription = null, modifier = Modifier.size(34.dp))
-                }
-            }
-            Text(
-                text = stringResource(R.string.settings_about_app_name),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = stringResource(R.string.home_brand_tagline),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                PillTag(
-                    text = "${stringResource(R.string.settings_about_version_label)} ${BuildConfig.VERSION_NAME}",
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                Surface(
+                    modifier = Modifier.size(68.dp),
+                    shape = ExpressiveShapes.cookie,
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                PillTag(
-                    text = stringResource(
-                        if (BuildConfig.IS_RELEASE_SIGNED) R.string.settings_signing_release
-                        else R.string.settings_signing_debug
-                    ),
-                    containerColor = if (BuildConfig.IS_RELEASE_SIGNED) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    },
-                    contentColor = if (BuildConfig.IS_RELEASE_SIGNED) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onTertiaryContainer
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Translate, contentDescription = null, modifier = Modifier.size(34.dp))
                     }
+                }
+                Text(
+                    text = stringResource(R.string.settings_about_app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(R.string.home_brand_tagline),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PillTag(
+                        text = "${stringResource(R.string.settings_about_version_label)} ${BuildConfig.VERSION_NAME}",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                Text(
+                    text = BuildConfig.APPLICATION_ID,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(
-                text = BuildConfig.APPLICATION_ID,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            SettingDivider()
+            SettingRow(
+                title = stringResource(R.string.settings_about_license),
+                leadingIcon = Icons.Filled.Info,
+                trailingContent = { Chevron() },
+                onClick = { onNavigate(SettingsPage.LICENSE) }
+            )
+            SettingDivider()
+            SettingRow(
+                title = stringResource(R.string.settings_about_privacy),
+                leadingIcon = Icons.Filled.Lock,
+                trailingContent = { Chevron() },
+                onClick = { onNavigate(SettingsPage.PRIVACY) }
+            )
+            SettingDivider()
+            SettingRow(
+                title = stringResource(R.string.settings_about_credits),
+                leadingIcon = Icons.Filled.AutoAwesome,
+                trailingContent = { Chevron() },
+                onClick = { onNavigate(SettingsPage.CREDITS) }
             )
         }
-        SettingDivider()
-        SettingRow(
-            title = stringResource(R.string.settings_about_license),
-            leadingIcon = Icons.Filled.Info,
-            trailingContent = { Chevron() },
-            onClick = { onNavigate(SettingsPage.LICENSE) }
-        )
-        SettingDivider()
-        SettingRow(
-            title = stringResource(R.string.settings_about_privacy),
-            leadingIcon = Icons.Filled.Lock,
-            trailingContent = { Chevron() },
-            onClick = { onNavigate(SettingsPage.PRIVACY) }
-        )
-        SettingDivider()
-        SettingRow(
-            title = stringResource(R.string.settings_about_credits),
-            leadingIcon = Icons.Filled.AutoAwesome,
-            trailingContent = { Chevron() },
-            onClick = { onNavigate(SettingsPage.CREDITS) }
+        Text(
+            text = "LingoTranslate · MIT · v${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp, bottom = 8.dp)
         )
     }
 }

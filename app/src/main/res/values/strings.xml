@@ -283,9 +283,6 @@
     <string name="settings_vocab_cleared">生词本已清空</string>
     <string name="settings_group_about">关于</string>
     <string name="settings_about_version">版本 %1$s</string>
-    <string name="settings_about_signing">签名：%1$s</string>
-    <string name="settings_signing_release">正式发布签名</string>
-    <string name="settings_signing_debug">非生产签名（debug 签名）</string>
     <string name="settings_license">开源许可</string>
     <string name="settings_privacy">隐私说明</string>
     <string name="settings_credits">参考项目与致谢</string>
@@ -361,7 +358,7 @@
     <string name="settings_page_data">数据与同步</string>
     <string name="settings_page_data_desc">WebDAV 同步、缓存与本地数据</string>
     <string name="settings_page_about">关于灵译</string>
-    <string name="settings_page_about_desc">版本、签名、开源许可与隐私说明</string>
+    <string name="settings_page_about_desc">版本、开源许可与隐私说明</string>
     <string name="settings_row_theme">主题与配色</string>
     <string name="settings_row_theme_desc">深浅色、动态取色、主题配色与纯黑背景</string>
     <string name="settings_row_text">文字与课堂</string>
@@ -396,7 +393,6 @@
     <string name="settings_input_voice_title">语音输入与朗读</string>
     <string name="settings_input_voice_desc">语音输入按需申请麦克风权限；朗读使用系统 TTS 引擎；不可用时均会友好提示。</string>
     <string name="settings_about_app_name">灵译 LingoTranslate</string>
-    <string name="settings_about_signing_label">签名</string>
     <string name="settings_about_version_label">版本</string>
     <string name="settings_api_row_title">百度翻译 API</string>
     <string name="settings_api_row_desc">配置后启用长句与多语言在线翻译</string>

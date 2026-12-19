@@ -283,9 +283,6 @@
     <string name="settings_vocab_cleared">Vocabulary cleared</string>
     <string name="settings_group_about">About</string>
     <string name="settings_about_version">Version %1$s</string>
-    <string name="settings_about_signing">Signature: %1$s</string>
-    <string name="settings_signing_release">Release signing key</string>
-    <string name="settings_signing_debug">Non-production signature (debug key)</string>
     <string name="settings_license">Open-source license</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_credits">Credits &amp; reference project</string>
@@ -361,7 +358,7 @@
     <string name="settings_page_data">Data &amp; sync</string>
     <string name="settings_page_data_desc">WebDAV sync, cache and local data</string>
     <string name="settings_page_about">About LingoTranslate</string>
-    <string name="settings_page_about_desc">Version, signing, licenses and privacy</string>
+    <string name="settings_page_about_desc">Version, open-source license and privacy</string>
     <string name="settings_row_theme">Theme &amp; palette</string>
     <string name="settings_row_theme_desc">Light/dark, dynamic color, accent palette and pure black</string>
     <string name="settings_row_text">Text &amp; classroom</string>
@@ -396,7 +393,6 @@
     <string name="settings_input_voice_title">Voice input &amp; read-aloud</string>
     <string name="settings_input_voice_desc">Microphone permission is requested on demand; read-aloud uses system TTS; both fail gracefully.</string>
     <string name="settings_about_app_name">LingoTranslate</string>
-    <string name="settings_about_signing_label">Signing</string>
     <string name="settings_about_version_label">Version</string>
     <string name="settings_api_row_title">Baidu Translate API</string>
     <string name="settings_api_row_desc">Enables long sentences and more languages</string>
