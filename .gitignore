@@ -1,35 +1,52 @@
-# Gradle files
+# Gradle
 .gradle/
 build/
+**/build/
 .kotlin/
-
-# Local configuration file (sdk path, etc)
-local.properties
-
-# Log/OS Files
-*.log
-
-# Android Studio generated files and folders
 captures/
 .externalNativeBuild/
 .cxx/
-*.aab
-*.apk
-output-metadata.json
 
-# IntelliJ
+# Local configuration (SDK path, optional developer keys)
+local.properties
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+dist/
+
+# IDE
 *.iml
 .idea/
 misc.xml
 deploymentTargetDropDown.xml
 render.experimental.xml
 
-# Keystore files
+# Signing material & secrets — NEVER commit these
 *.jks
 *.keystore
-
-# Google Services (e.g. APIs or Firebase)
+*.p12
+*.pfx
+keystore.properties
+key.properties
+secrets.properties
+.env
+.env.*
 google-services.json
 
-# Android Profiling
+# Local-only reference project (GPL-3.0, design reference only, not part of this build)
+June/
+
+# Assistant workspace data
+.workbuddy/
+
+# Android profiling
 *.hprof

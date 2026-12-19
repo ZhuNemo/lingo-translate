@@ -1,0 +1,133 @@
+package app.lingotranslate.core.local
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+import androidx.room.Update
+import app.lingotranslate.core.model.DictionaryEntry
+import app.lingotranslate.core.model.TranslationHistoryItem
+import app.lingotranslate.core.model.VocabularyEntry
+import kotlinx.coroutines.flow.Flow
+
+class StringListConverters {
+    @TypeConverter
+    fun fromList(value: List<String>?): String = value.orEmpty().joinToString(SEPARATOR)
+
+    @TypeConverter
+    fun toList(value: String?): List<String> =
+        value?.split(SEPARATOR)?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+
+    private companion object {
+        const val SEPARATOR = "\u001F"
+    }
+}
+
+@Dao
+interface HistoryDao {
+    @Query("SELECT * FROM history ORDER BY createdAt DESC, id DESC")
+    fun observeAll(): Flow<List<TranslationHistoryItem>>
+
+    @Query("SELECT * FROM history ORDER BY createdAt DESC, id DESC")
+    suspend fun getAll(): List<TranslationHistoryItem>
+
+    @Query("SELECT * FROM history WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): TranslationHistoryItem?
+
+    @Insert
+    suspend fun insert(item: TranslationHistoryItem): Long
+
+    @Query("UPDATE history SET isFavorite = :favorite WHERE id = :id")
+    suspend fun setFavorite(id: Long, favorite: Boolean)
+
+    @Query("DELETE FROM history WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM history")
+    suspend fun clear()
+
+    @Query("DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY createdAt DESC, id DESC LIMIT :maxRows)")
+    suspend fun trimTo(maxRows: Int)
+
+    @Query("SELECT COUNT(*) FROM history")
+    suspend fun count(): Int
+}
+
+@Dao
+interface VocabularyDao {
+    @Query("SELECT * FROM vocabulary ORDER BY createdAt DESC, id DESC")
+    fun observeAll(): Flow<List<VocabularyEntry>>
+
+    @Query("SELECT * FROM vocabulary ORDER BY createdAt DESC, id DESC")
+    suspend fun getAll(): List<VocabularyEntry>
+
+    @Query("SELECT * FROM vocabulary WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): VocabularyEntry?
+
+    @Query("SELECT * FROM vocabulary WHERE LOWER(word) = LOWER(:word) LIMIT 1")
+    suspend fun findByWord(word: String): VocabularyEntry?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(entry: VocabularyEntry): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(entries: List<VocabularyEntry>): List<Long>
+
+    @Update
+    suspend fun update(entry: VocabularyEntry)
+
+    @Delete
+    suspend fun delete(entry: VocabularyEntry)
+
+    @Query("DELETE FROM vocabulary WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM vocabulary")
+    suspend fun clear()
+}
+
+@Dao
+interface DictionaryDao {
+    @Query("SELECT * FROM dictionary ORDER BY word COLLATE NOCASE")
+    fun observeAll(): Flow<List<DictionaryEntry>>
+
+    @Query("SELECT * FROM dictionary ORDER BY word COLLATE NOCASE")
+    suspend fun getAll(): List<DictionaryEntry>
+
+    @Query("SELECT * FROM dictionary WHERE LOWER(word) = LOWER(:word) LIMIT 1")
+    suspend fun findExact(word: String): DictionaryEntry?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entries: List<DictionaryEntry>)
+
+    @Query("SELECT COUNT(*) FROM dictionary")
+    suspend fun count(): Int
+}
+
+@Database(
+    entities = [TranslationHistoryItem::class, VocabularyEntry::class, DictionaryEntry::class],
+    version = 1,
+    exportSchema = false
+)
+@TypeConverters(StringListConverters::class)
+abstract class LingoDatabase : RoomDatabase() {
+    abstract fun historyDao(): HistoryDao
+    abstract fun vocabularyDao(): VocabularyDao
+    abstract fun dictionaryDao(): DictionaryDao
+
+    companion object {
+        private const val DB_NAME = "lingo_translate.db"
+
+        fun build(context: Context): LingoDatabase =
+            Room.databaseBuilder(context.applicationContext, LingoDatabase::class.java, DB_NAME)
+                .fallbackToDestructiveMigration()
+                .build()
+    }
+}
