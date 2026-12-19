@@ -129,19 +129,98 @@ jobs:
           done
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
             if [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
-              echo "::error::ANDROID_KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD is missing."
+              echo "::error title=签名配置缺失::ANDROID_KEYSTORE_BASE64 已配置，但 ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD 有缺失。"
               exit 1
             fi
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            KS_FILE="$RUNNER_TEMP/release.keystore"
+            ALIAS="$(printf '%s' "$KEY_ALIAS" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+            if [ -z "$ALIAS" ]; then
+              echo "::error title=签名预检失败::ANDROID_KEY_ALIAS 为空白。"
+              exit 1
+            fi
+            KEYTOOL="${JAVA_HOME:-}/bin/keytool"
+            if [ ! -x "$KEYTOOL" ]; then
+              KEYTOOL="$(command -v keytool || true)"
+            fi
+            if [ -z "$KEYTOOL" ] || [ ! -x "$KEYTOOL" ]; then
+              echo "::error title=签名预检失败::找不到 keytool（请确认 setup-java 正常）。"
+              exit 1
+            fi
+            kt() { "$KEYTOOL" -J-Duser.language=en -J-Duser.country=US "$@"; }
+
+            # Decode Base64 robustly: ignore line breaks/spaces, accept URL-safe alphabet and missing padding.
+            B64="$(printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]')"
+            case "$B64" in
+              *[-_]*)
+                B64="$(printf '%s' "$B64" | tr -- '-_' '+/')"
+                ;;
+            esac
+            while [ $(( ${#B64} % 4 )) -ne 0 ]; do
+              B64="${B64}="
+            done
+            if ! printf '%s' "$B64" | base64 -d > "$KS_FILE" 2> "$RUNNER_TEMP/base64.err"; then
+              sed 's/^/base64: /' "$RUNNER_TEMP/base64.err" || true
+              echo "::error title=签名预检失败::ANDROID_KEYSTORE_BASE64 不是合法的 Base64，请重新对 .jks/.keystore 文件做 Base64。"
+              exit 1
+            fi
+            if [ ! -s "$KS_FILE" ]; then
+              echo "::error title=签名预检失败::ANDROID_KEYSTORE_BASE64 解码后为空，请确认 Secret 内容是 keystore 文件的 Base64。"
+              exit 1
+            fi
+
+            # Preflight 1: store password + alias must be readable before spending minutes on Gradle.
+            if ! kt -list -alias "$ALIAS" -keystore "$KS_FILE" -storepass "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/ks-check.txt" 2>&1; then
+              CHECK_OUT="$(cat "$RUNNER_TEMP/ks-check.txt" 2>/dev/null || true)"
+              printf '%s\n' "$CHECK_OUT"
+              if printf '%s' "$CHECK_OUT" | grep -qiE 'password was incorrect|tampered'; then
+                echo "::error title=签名预检失败::ANDROID_KEYSTORE_PASSWORD 不正确，或 ANDROID_KEYSTORE_BASE64 解码后的文件不是原 keystore（损坏/编码了别的内容）。"
+                exit 1
+              fi
+              if printf '%s' "$CHECK_OUT" | grep -qiE 'Invalid keystore format|DerInputStream|tag type|not a keystore|Unrecognized keystore'; then
+                echo "::error title=签名预检失败::ANDROID_KEYSTORE_BASE64 解码后不是有效的 JKS/PKCS12 keystore；请确认编码的是 .jks/.keystore 文件本身，且只编码一次。"
+                exit 1
+              fi
+
+              # Alias mismatch: discover private-key aliases in the keystore.
+              if ! kt -list -keystore "$KS_FILE" -storepass "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/ks-all.txt" 2>&1; then
+                CHECK_OUT="$(cat "$RUNNER_TEMP/ks-all.txt" 2>/dev/null || true)"
+                printf '%s\n' "$CHECK_OUT"
+                echo "::error title=签名预检失败::无法用 ANDROID_KEYSTORE_PASSWORD 打开 keystore，请核对密码与 keystore 文件。"
+                exit 1
+              fi
+              ALIAS_LIST="$(awk -F',' '/PrivateKeyEntry/ {gsub(/^[ \t]+|[ \t]+$/, "", $1); print $1}' "$RUNNER_TEMP/ks-all.txt")"
+              ALIAS_COUNT="$(printf '%s\n' "$ALIAS_LIST" | grep -c . || true)"
+              if [ "$ALIAS_COUNT" -eq 1 ]; then
+                ALIAS="$ALIAS_LIST"
+                echo "::warning title=签名 alias 已自动修正::ANDROID_KEY_ALIAS 与 keystore 内的 alias 不匹配；keystore 只有一个私钥条目，已自动改用 '$ALIAS' 完成签名（建议同步修正 Secret）。"
+              elif [ "$ALIAS_COUNT" -eq 0 ]; then
+                echo "::error title=签名预检失败::keystore 中没有私钥条目（PrivateKeyEntry）。请确认导出的 .jks/.p12 包含私钥，而不只是证书。"
+                exit 1
+              else
+                JOINED="$(printf '%s\n' "$ALIAS_LIST" | tr '\n' ' ' | sed -e 's/[[:space:]]*$//')"
+                echo "::error title=签名预检失败::ANDROID_KEY_ALIAS 不在 keystore 中，且 keystore 有多个私钥别名：${JOINED}。请把 ANDROID_KEY_ALIAS 改成其中之一。"
+                exit 1
+              fi
+            fi
+
+            # Preflight 2: the private key behind the alias must be unlockable with KEY_PASSWORD.
+            if ! kt -certreq -alias "$ALIAS" -keystore "$KS_FILE" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" -file "$RUNNER_TEMP/ks-check.csr" > "$RUNNER_TEMP/key-check.txt" 2>&1; then
+              cat "$RUNNER_TEMP/key-check.txt" 2>/dev/null || true
+              echo "::error title=签名预检失败::ANDROID_KEY_PASSWORD 无法解锁 alias 的私钥（alias 与 keystore 密码已通过）。PKCS12 keystore 的 key 密码通常必须与 keystore 密码一致；JKS 则可单独设置。"
+              exit 1
+            fi
+            rm -f "$RUNNER_TEMP/ks-check.csr" "$RUNNER_TEMP/ks-check.txt" "$RUNNER_TEMP/key-check.txt"
+            echo "Keystore preflight passed: base64 valid, alias found, private key unlockable."
+
             {
-              echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "RELEASE_STORE_FILE=$KS_FILE"
               echo "RELEASE_STORE_PASSWORD=$KEYSTORE_PASSWORD"
-              echo "RELEASE_KEY_ALIAS=$KEY_ALIAS"
+              echo "RELEASE_KEY_ALIAS=$ALIAS"
               echo "RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
             } >> "$GITHUB_ENV"
             echo "has_secrets=true" >> "$GITHUB_OUTPUT"
             echo "signing_label=正式 release keystore" >> "$GITHUB_OUTPUT"
-            echo "### 签名：正式 release keystore" >> "$GITHUB_STEP_SUMMARY"
+            echo "### 签名：正式 release keystore（预检通过）" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "has_secrets=false" >> "$GITHUB_OUTPUT"
             echo "signing_label=debug 签名（非生产签名）" >> "$GITHUB_OUTPUT"
