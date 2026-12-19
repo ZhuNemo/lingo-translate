@@ -134,8 +134,11 @@ jobs:
           fi
 
       - name: Lint, unit tests and release build
+        # chmod guards against the wrapper losing its executable bit when committed from Windows.
         # When signing secrets are absent, the Gradle script signs release with the debug keystore.
-        run: ./gradlew lintDebug testDebugUnitTest assembleRelease --stacktrace --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew lintDebug testDebugUnitTest assembleRelease --stacktrace --no-daemon
 
       - name: Collect APK
         run: |
